@@ -1,0 +1,556 @@
+/* Edgechat flat design system — tokens, reset, motion and shared utilities. */
+
+:root {
+	/* Typography */
+	--font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+		"Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue",
+		Arial, sans-serif;
+	--font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+		"Liberation Mono", monospace;
+
+	/* Radii */
+	--radius-xs: 4px;
+	--radius-sm: 6px;
+	--radius-md: 10px;
+	--radius-lg: 14px;
+	--radius-xl: 18px;
+	--radius-2xl: 22px;
+	--radius-full: 999px;
+
+	/* Motion */
+	--speed-fast: 0.15s;
+	--speed: 0.2s;
+	--speed-slow: 0.28s;
+	--ease-out: cubic-bezier(0.22, 0.8, 0.3, 1);
+	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+	/* Light palette (default) */
+	--bg-app: #eef1f6;
+	--bg-sidebar: #fbfcfe;
+	--bg-surface: #ffffff;
+	--bg-surface-2: #f5f7fb;
+	--bg-elevated: #ffffff;
+	--bg-hover: #eef1f7;
+	--bg-active: #e4e9f3;
+	--bg-input: #f2f4f8;
+	--border: #dde2ea;
+	--border-subtle: #e8ecf2;
+	--border-strong: #c2cad8;
+
+	--text-primary: #18202e;
+	--text-secondary: #4a5568;
+	--text-muted: #5f6a7d;
+	--text-inverse: #ffffff;
+
+	--accent: #3366f0;
+	--accent-fill: #3366f0;
+	--accent-fill-hover: #2956d6;
+	--accent-fill-active: #2148bd;
+	--accent-soft: #e8efff;
+	--accent-soft-2: #d6e3ff;
+	--accent-contrast: #ffffff;
+	--accent-ring: rgba(51, 102, 240, 0.24);
+
+	--danger: #d93b3b;
+	--danger-fill: #d93b3b;
+	--danger-hover: #bf2f2f;
+	--danger-soft: #fdecec;
+	--success: #1c9460;
+	--success-soft: #e2f5eb;
+	--warning: #b86e0c;
+	--warning-soft: #fdf1de;
+	--violet: #6f52e8;
+	--violet-soft: #eeeaff;
+
+	--overlay: rgba(15, 22, 38, 0.46);
+	--shadow-float: 0 6px 20px rgba(18, 28, 50, 0.14);
+	--avatar-ring: rgba(15, 23, 42, 0.08);
+	--scroll-thumb: #c2cad8;
+
+	/* Initial-avatar tones (flat, solid) */
+	--av-0-bg: #e3ecff;
+	--av-0-fg: #2f5fe0;
+	--av-1-bg: #dff5f0;
+	--av-1-fg: #0f8a76;
+	--av-2-bg: #ece6ff;
+	--av-2-fg: #6743d4;
+	--av-3-bg: #fdf0da;
+	--av-3-fg: #ad6808;
+	--av-4-bg: #ffe6ea;
+	--av-4-fg: #cc3a59;
+	--av-5-bg: #e2f5e6;
+	--av-5-fg: #22864a;
+}
+
+html[data-theme="dark"] {
+	--bg-app: #0e1014;
+	--bg-sidebar: #13161b;
+	--bg-surface: #181b21;
+	--bg-surface-2: #1d2129;
+	--bg-elevated: #20242d;
+	--bg-hover: #222733;
+	--bg-active: #2b3242;
+	--bg-input: #1e222b;
+	--border: #2c323e;
+	--border-subtle: #232833;
+	--border-strong: #414b5e;
+
+	--text-primary: #e9edf5;
+	--text-secondary: #b3bdcd;
+	--text-muted: #8f9bb0;
+	--text-inverse: #ffffff;
+
+	--accent: #7fa7ff;
+	--accent-fill: #3d6fe8;
+	--accent-fill-hover: #4b7cf5;
+	--accent-fill-active: #2f5cd0;
+	--accent-soft: rgba(91, 140, 255, 0.16);
+	--accent-soft-2: rgba(91, 140, 255, 0.26);
+	--accent-contrast: #ffffff;
+	--accent-ring: rgba(111, 155, 255, 0.3);
+
+	--danger: #f47b7b;
+	--danger-fill: #d64141;
+	--danger-hover: #f08c8c;
+	--danger-soft: rgba(239, 98, 98, 0.15);
+	--success: #4cc389;
+	--success-soft: rgba(76, 190, 129, 0.15);
+	--warning: #e3a64f;
+	--warning-soft: rgba(224, 160, 74, 0.15);
+	--violet: #a58fff;
+	--violet-soft: rgba(139, 120, 255, 0.18);
+
+	--overlay: rgba(0, 0, 0, 0.62);
+	--shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+	--avatar-ring: rgba(255, 255, 255, 0.1);
+	--scroll-thumb: #3a4354;
+
+	--av-0-bg: rgba(91, 140, 255, 0.2);
+	--av-0-fg: #9db9ff;
+	--av-1-bg: rgba(64, 196, 170, 0.18);
+	--av-1-fg: #6cdcc6;
+	--av-2-bg: rgba(150, 124, 255, 0.2);
+	--av-2-fg: #bfaeff;
+	--av-3-bg: rgba(230, 168, 74, 0.18);
+	--av-3-fg: #f2c078;
+	--av-4-bg: rgba(240, 110, 140, 0.18);
+	--av-4-fg: #ff9dae;
+	--av-5-bg: rgba(86, 196, 126, 0.18);
+	--av-5-fg: #7fd99b;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+	height: 100%;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	font-family: var(--font-sans);
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--text-primary);
+	background: var(--bg-app);
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+#app {
+	isolation: isolate;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+	margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+	cursor: not-allowed;
+}
+
+a {
+	color: var(--accent);
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+img,
+svg {
+	display: block;
+}
+
+img {
+	max-width: 100%;
+}
+
+ul,
+ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+::selection {
+	background: var(--accent-soft-2);
+	color: var(--text-primary);
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+[hidden] {
+	/* biome-ignore lint/complexity/noImportantStyles: the hidden attribute must win over component display rules */
+	display: none !important;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+	background: var(--scroll-thumb);
+	border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background: var(--text-muted);
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+/* ------------------------------------------------------------------
+   Motion primitives (shared keyframes + transition classes)
+   ------------------------------------------------------------------ */
+@keyframes ec-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes ec-rise {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes ec-pop {
+	0% {
+		opacity: 0;
+		transform: scale(0.6);
+	}
+	65% {
+		opacity: 1;
+		transform: scale(1.08);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@keyframes ec-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes ec-pulse {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.45;
+	}
+}
+
+@keyframes ec-shake {
+	10%,
+	90% {
+		transform: translateX(-1px);
+	}
+	20%,
+	80% {
+		transform: translateX(2px);
+	}
+	30%,
+	50%,
+	70% {
+		transform: translateX(-3px);
+	}
+	40%,
+	60% {
+		transform: translateX(3px);
+	}
+}
+
+@keyframes ec-badge-pop {
+	0% {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+	70% {
+		opacity: 1;
+		transform: scale(1.16);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@keyframes ec-msg-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+/* Route / page swap */
+.page-enter-active,
+.page-leave-active {
+	transition: opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
+}
+
+.page-enter-from {
+	opacity: 0;
+	transform: translateY(8px);
+}
+
+.page-leave-to {
+	opacity: 0;
+	transform: translateY(-6px);
+}
+
+/* Shared fade transition (toast, modal, quick panel, error banners). */
+.chat-fade-enter-active,
+.chat-fade-leave-active {
+	transition: opacity 0.16s ease, transform 0.16s var(--ease-out);
+}
+
+.chat-fade-enter-from,
+.chat-fade-leave-to {
+	opacity: 0;
+	transform: translateY(4px);
+}
+
+/* Soft pop for floating panels. */
+.chat-pop-enter-active,
+.chat-pop-leave-active {
+	transition: opacity 0.18s ease, transform 0.18s var(--ease-out);
+}
+
+.chat-pop-enter-from,
+.chat-pop-leave-to {
+	opacity: 0;
+	transform: translateY(-6px) scale(0.98);
+}
+
+/* Smooth palette swap while switching themes (removed after ~260ms). */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+	/* biome-ignore lint/complexity/noImportantStyles: theme switch must override component-specific transition lists */
+	transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease, fill 0.22s ease, stroke 0.22s ease !important;
+}
+
+/* Form primitives used by page-level native fields. */
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.field > span {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text-secondary);
+	line-height: 1.4;
+}
+
+.field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.field select,
+.field textarea {
+	width: 100%;
+	min-height: 40px;
+	padding: 8px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--bg-input);
+	color: var(--text-primary);
+	font-size: 14px;
+	line-height: 1.45;
+	transition: border-color var(--speed-fast) ease, background-color var(--speed-fast) ease,
+		box-shadow var(--speed-fast) ease;
+}
+
+.field textarea {
+	resize: vertical;
+	min-height: 58px;
+}
+
+.field select {
+	appearance: none;
+	-webkit-appearance: none;
+	padding-right: 32px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b8699' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 11px center;
+	background-size: 14px 14px;
+	cursor: pointer;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+	color: var(--text-muted);
+}
+
+.field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover:not(:disabled),
+.field select:hover:not(:disabled),
+.field textarea:hover:not(:disabled) {
+	border-color: var(--border-strong);
+}
+
+.field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+.field select:focus,
+.field textarea:focus {
+	outline: none;
+	border-color: var(--accent);
+	background-color: var(--bg-surface);
+	box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.muted {
+	color: var(--text-muted);
+	font-size: 13px;
+}
+
+.error-text {
+	color: var(--danger);
+	font-size: 13px;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+
+.field .error-text {
+	margin: 0;
+}
+
+.inline-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.hidden-input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* Reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		/* biome-ignore lint/complexity/noImportantStyles: reduced-motion overrides must beat every component animation */
+		animation-duration: 0.01ms !important;
+		/* biome-ignore lint/complexity/noImportantStyles: reduced-motion must not keep delayed entrance hidden */
+		animation-delay: 0s !important;
+		/* biome-ignore lint/complexity/noImportantStyles: reduced-motion overrides must beat every component animation */
+		animation-iteration-count: 1 !important;
+		/* biome-ignore lint/complexity/noImportantStyles: reduced-motion overrides must beat every component transition */
+		transition-duration: 0.01ms !important;
+		/* biome-ignore lint/complexity/noImportantStyles: reduced-motion overrides must beat every component transition */
+		transition-delay: 0s !important;
+		/* biome-ignore lint/complexity/noImportantStyles: reduced-motion should disable smooth scrolling */
+		scroll-behavior: auto !important;
+	}
+
+	html.theme-switching *,
+	html.theme-switching *::before,
+	html.theme-switching *::after {
+		/* biome-ignore lint/complexity/noImportantStyles: reduced-motion must also suppress theme-switch transitions */
+		transition: none !important;
+	}
+}

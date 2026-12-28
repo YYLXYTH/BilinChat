@@ -1,0 +1,49 @@
+# Dependencies & build output
+node_modules/
+web_and_workers/node_modules/
+web_and_workers/frontend/dist/
+web_and_workers/dist/
+web_and_workers/.wrangler/
+web_and_workers/.tmp/
+web_and_workers/.dev.vars
+web_and_workers/.vite/
+web_and_workers/frontend/.vite/
+dist/
+*.log
+
+# Flutter / Dart
+client/.dart_tool/
+client/build/
+client/.pub-cache/
+client/.pub/
+client/.idea/
+client/.flutter-plugins
+client/.flutter-plugins-dependencies
+client/android/.gradle/
+client/android/local.properties
+client/android/**/generated/
+client/android/app/debug/
+client/android/app/profile/
+client/android/app/release/
+client/linux/flutter/ephemeral/
+client/windows/flutter/ephemeral/
+client/macos/Flutter/ephemeral/
+client/ios/Flutter/ephemeral/
+client/ios/Pods/
+client/.packages
+.packages
+.pub-cache/
+
+# Local secrets / environment
+.env
+.env.*
+!.env.example
+.web_and_workers/.env
+.web_and_workers/.env.*
+!.web_and_workers/.env.example
+
+# Local editor / agent state
+.workbuddy-ai/
+.vscode/
+.DS_Store
+Thumbs.db

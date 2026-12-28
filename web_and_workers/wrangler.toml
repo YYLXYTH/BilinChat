@@ -1,0 +1,68 @@
+# Legacy Worker service name kept to avoid creating a new production Worker during rename cleanup.
+name = "cfchat"
+main = "worker/src/index.js"
+compatibility_date = "2026-04-05"
+compatibility_flags = ["nodejs_compat"]
+
+# 运行配置统一存放在 D1 的 site_settings 表，由管理员在后台「系统设置」中维护。
+# 首次访问站点时创建的第一个账号会自动成为管理员。
+
+[[d1_databases]]
+binding = "DB"
+# Legacy D1 resource name kept intentionally; do not rename without a data migration plan.
+database_name = "cfchat-db"
+database_id = "9d838968-1e28-417f-9423-954cff0e6e82"
+
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "cdecdbfb8dab459b89fc3d7595063a2a"
+
+[[durable_objects.bindings]]
+name = "CHANNEL_ROOM"
+class_name = "ChannelRoom"
+
+[[durable_objects.bindings]]
+name = "SCHEDULER"
+class_name = "Scheduler"
+
+[[durable_objects.bindings]]
+name = "USER_INBOX"
+class_name = "UserInbox"
+
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "Presence"
+
+# One Durable Object per call: owns Cloudflare Realtime SFU session/track state.
+[[durable_objects.bindings]]
+name = "CALL_ROOM"
+class_name = "CallRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChannelRoom", "Scheduler"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["UserInbox"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Presence"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["CallRoom"]
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "edgechat-files"
+
+[assets]
+directory = "./frontend/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/files/*"]
+
+[triggers]
+# Cloudflare Cron 
+crons = ["0 19 * * *"]

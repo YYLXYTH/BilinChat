@@ -1,0 +1,44 @@
+# Environment
+.env
+.env.local
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+frontend/dist/
+dist/
+
+# Local Cloudflare / Wrangler state
+.wrangler/
+.dev.vars
+
+# Generated local files
+.tmp/
+*.tmp
+*.log
+
+# Compressed files
+*.zip
+*.gz
+*.tar
+*.tgz
+*.bz2
+*.xz
+*.7z
+*.rar
+*.zst
+*.lz4
+*.lzh
+*.lha
+*.cab
+*.arj
+*.rpm
+*.deb
+*.Z
+*.lz
+*.lzo
+*.tar.gz
+*.tar.bz2
+*.tar.xz
+*.tar.zst

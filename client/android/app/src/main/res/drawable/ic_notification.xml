@@ -1,0 +1,10 @@
+<!-- Monochrome notification icon derived from web logo.svg speech-bubble path. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M74 76c0-13.255 10.745-24 24-24h60c13.255 0 24 10.745 24 24v41c0 13.255-10.745 24-24 24h-26.419l-19.838 18.75c-4.464 4.219-11.743 1.056-11.743-5.086V141H98c-13.255 0-24-10.745-24-24V76Z"/>
+</vector>

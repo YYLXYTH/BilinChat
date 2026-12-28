@@ -1,0 +1,19 @@
+{
+  "name": "Edgechat",
+  "short_name": "Edgechat",
+  "description": "Edgechat 团队沟通与协作空间",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

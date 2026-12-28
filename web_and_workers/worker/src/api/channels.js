@@ -1,0 +1,644 @@
+import {
+  canManageChannel,
+  getChannelById,
+  getChannelMembership,
+  listChannelMembers,
+  requireAccessibleRoom
+} from '../db.js';
+import { ApiError } from '../errors.js';
+import { validateAvatarKey } from '../files.js';
+import { MAX_ANNOUNCEMENT_LENGTH } from '../room-settings.js';
+import {
+  kickRoomSockets,
+  notifyRoomRemoved,
+  notifyRoomsChanged,
+  removeChannel
+} from '../notifications.js';
+import {
+  errorResponse,
+  parseJsonRequest,
+  publicFileUrl,
+  runBestEffort,
+  toISO
+} from '../utils.js';
+
+async function listMemberIds(db, channelId) {
+  const { results } = await db
+    .prepare(
+      `SELECT user_id
+       FROM channel_members
+       WHERE channel_id = ?`
+    )
+    .bind(Number(channelId))
+    .all();
+  return results.map((row) => Number(row.user_id));
+}
+
+const MAX_GROUP_NAME_LENGTH = 60;
+const MAX_GROUP_DESCRIPTION_LENGTH = 500;
+
+function mapChannelRow(row) {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    description: row.description,
+    announcement: row.announcement || '',
+    announcementUpdatedAt: toISO(row.announcement_updated_at),
+    avatarKey: row.avatar_key || '',
+    avatarUrl: row.avatar_key ? publicFileUrl(row.avatar_key) : '',
+    kind: row.kind,
+    ownerDisplayName: row.owner_display_name || '',
+    isMember: Boolean(Number(row.is_member)),
+    myRole: row.my_role || '',
+    canManage: Boolean(Number(row.can_manage)),
+    memberCount: Number(row.member_count || 0),
+    lastMessageAt: toISO(row.last_message_at)
+  };
+}
+
+function normalizeMemberIds(payload) {
+  const source = Array.isArray(payload.memberUserIds)
+    ? payload.memberUserIds
+    : Array.isArray(payload.userIds)
+      ? payload.userIds
+      : [];
+
+  return [...new Set(source.map((value) => Number(value)).filter((value) => Number.isFinite(value)))];
+}
+
+async function ensureValidInvitees(db, userIds) {
+  if (!userIds.length) {
+    return [];
+  }
+
+  const placeholders = userIds.map(() => '?').join(', ');
+  const { results } = await db
+    .prepare(
+      `SELECT id
+       FROM users
+       WHERE deleted_at IS NULL
+         AND is_disabled = 0
+         AND id IN (${placeholders})`
+    )
+    .bind(...userIds)
+    .all();
+
+  return results.map((row) => Number(row.id));
+}
+
+export function registerChannelRoutes(app) {
+  app.get('/api/channels', async (c) => {
+    const session = c.get('session');
+    const { results } = await c.env.DB.prepare(
+      `SELECT
+         c.id,
+         c.name,
+         c.description,
+         c.announcement,
+         c.announcement_updated_at,
+         c.avatar_key,
+         c.kind,
+         owner.display_name AS owner_display_name,
+         EXISTS (
+           SELECT 1 FROM channel_members cm
+           WHERE cm.channel_id = c.id AND cm.user_id = ?
+         ) AS is_member,
+         COALESCE((
+           SELECT cm.role
+           FROM channel_members cm
+           WHERE cm.channel_id = c.id AND cm.user_id = ?
+           LIMIT 1
+         ), '') AS my_role,
+         EXISTS (
+           SELECT 1 FROM channel_members cm
+           WHERE cm.channel_id = c.id AND cm.user_id = ? AND cm.role = 'owner'
+         ) AS can_manage,
+         (
+           SELECT COUNT(*)
+           FROM channel_members cm
+           WHERE cm.channel_id = c.id
+         ) AS member_count,
+         (
+           SELECT MAX(m.created_at)
+           FROM messages m
+           WHERE m.channel_id = c.id AND m.deleted_at IS NULL
+         ) AS last_message_at
+       FROM channels c
+       LEFT JOIN users owner ON owner.id = c.created_by
+       WHERE c.kind IN ('public', 'private')
+         AND c.deleted_at IS NULL
+         AND (
+           c.kind = 'public'
+           OR EXISTS (
+             SELECT 1 FROM channel_members cm
+             WHERE cm.channel_id = c.id AND cm.user_id = ?
+           )
+         )
+       ORDER BY CASE c.kind WHEN 'public' THEN 0 ELSE 1 END, c.name ASC`
+    )
+      .bind(session.userId, session.userId, session.userId, session.userId)
+      .all();
+
+    const channels = results.map(mapChannelRow);
+    return c.json({
+      channels,
+      publicChannels: channels.filter((channel) => channel.kind === 'public'),
+      privateChannels: channels.filter((channel) => channel.kind === 'private')
+    });
+  });
+
+  app.post('/api/channels', async (c) => {
+    const session = c.get('session');
+    const payload = await parseJsonRequest(c.req.raw);
+    const name = String(payload.name || '').trim();
+    const description = String(payload.description || '').trim();
+    const kind = String(payload.kind || 'public').trim();
+
+    if (!name) {
+      return errorResponse('群组名称不能为空');
+    }
+    if (name.length > MAX_GROUP_NAME_LENGTH) {
+      return errorResponse(`群组名称不能超过 ${MAX_GROUP_NAME_LENGTH} 字`);
+    }
+    if (description.length > MAX_GROUP_DESCRIPTION_LENGTH) {
+      return errorResponse(`群简介不能超过 ${MAX_GROUP_DESCRIPTION_LENGTH} 字`);
+    }
+
+    if (!['public', 'private'].includes(kind)) {
+      return errorResponse('群组类型无效');
+    }
+
+    const inviteUserIds = normalizeMemberIds(payload).filter((userId) => userId !== session.userId);
+    const validInvitees = await ensureValidInvitees(c.env.DB, inviteUserIds);
+    const result = await c.env.DB.prepare(
+      `INSERT INTO channels (name, description, kind, created_by, updated_at)
+       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`
+    )
+      .bind(name, description, kind, session.userId)
+      .run()
+      .catch((error) => {
+        if (String(error.message).includes('UNIQUE')) {
+          throw new ApiError('群组名称已存在');
+        }
+        throw error;
+      });
+
+    const channelId = Number(result.meta.last_row_id);
+    const statements = [
+      c.env.DB
+        .prepare(
+          `INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, invited_by)
+           VALUES (?, ?, 'owner', ?)`
+        )
+        .bind(channelId, session.userId, session.userId)
+    ];
+
+    validInvitees.forEach((userId) => {
+      statements.push(
+        c.env.DB
+          .prepare(
+            `INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, invited_by)
+             VALUES (?, ?, 'member', ?)`
+          )
+          .bind(channelId, userId, session.userId)
+      );
+    });
+    await c.env.DB.batch(statements);
+    if (validInvitees.length) {
+      runBestEffort(
+        c,
+        notifyRoomsChanged(c.env, [session.userId, ...validInvitees])
+      );
+    }
+
+    return c.json({
+      channel: {
+        id: channelId,
+        name,
+        description,
+        announcement: '',
+        announcementUpdatedAt: null,
+        avatarKey: '',
+        avatarUrl: '',
+        kind,
+        ownerDisplayName: session.displayName,
+        isMember: true,
+        myRole: 'owner',
+        canManage: true,
+        memberCount: 1 + validInvitees.length
+      }
+    });
+  });
+
+  app.post('/api/channels/:channelId/join', async (c) => {
+    const session = c.get('session');
+    const channelId = Number(c.req.param('channelId'));
+    if (!Number.isFinite(channelId)) {
+      return errorResponse('群组不存在', 404);
+    }
+
+    const channel = await getChannelById(c.env.DB, channelId);
+    if (!channel || channel.kind !== 'public') {
+      return errorResponse('公开群组不存在', 404);
+    }
+
+    await c.env.DB.prepare(
+      `INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, invited_by)
+       VALUES (?, ?, 'member', ?)`
+    )
+      .bind(channelId, session.userId, session.userId)
+      .run();
+
+    await c.env.DB.prepare(
+      `UPDATE channels
+       SET updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    )
+      .bind(channelId)
+      .run();
+
+    const memberIds = await listMemberIds(c.env.DB, channelId);
+    runBestEffort(c, notifyRoomsChanged(c.env, memberIds));
+
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/channels/:channelId/members', async (c) => {
+    const session = c.get('session');
+    const channelId = Number(c.req.param('channelId'));
+    const channel = await getChannelById(c.env.DB, channelId);
+    if (!channel || channel.kind === 'dm') {
+      return errorResponse('群组不存在', 404);
+    }
+
+    const room = await requireAccessibleRoom(
+      c.env.DB,
+      session.userId,
+      channel.kind,
+      channelId,
+      session.isAdmin
+    );
+    if (!room) {
+      return errorResponse('无权查看群组成员', 403);
+    }
+
+    const membership = await getChannelMembership(c.env.DB, channelId, session.userId);
+    const members = await listChannelMembers(c.env.DB, channelId);
+    return c.json({
+      room: {
+        id: Number(channel.id),
+        name: channel.name,
+        description: channel.description,
+        announcement: channel.announcement || '',
+        announcementUpdatedAt: toISO(channel.announcement_updated_at),
+        avatarKey: channel.avatar_key || '',
+        avatarUrl: channel.avatar_key ? publicFileUrl(channel.avatar_key) : '',
+        kind: channel.kind,
+        myRole: membership?.role || '',
+        canManage: session.isAdmin || membership?.role === 'owner',
+        canModerate: session.isAdmin || ['owner', 'admin'].includes(membership?.role || '')
+      },
+      members
+    });
+  });
+
+  app.patch('/api/channels/:channelId', async (c) => {
+    const session = c.get('session');
+    const channelId = Number(c.req.param('channelId'));
+    if (!Number.isFinite(channelId)) {
+      return errorResponse('群组不存在', 404);
+    }
+
+    const payload = await parseJsonRequest(c.req.raw);
+    const name =
+      payload.name === undefined ? undefined : String(payload.name || '').trim();
+    const description =
+      payload.description === undefined
+        ? undefined
+        : String(payload.description ?? '').trim();
+    const avatarKey =
+      payload.avatarKey === undefined
+        ? undefined
+        : payload.avatarKey
+          ? String(payload.avatarKey)
+          : null;
+
+    if (name !== undefined && !name) {
+      return errorResponse('群组名称不能为空');
+    }
+    if (name !== undefined && name.length > MAX_GROUP_NAME_LENGTH) {
+      return errorResponse(`群组名称不能超过 ${MAX_GROUP_NAME_LENGTH} 字`);
+    }
+    if (description !== undefined && description.length > MAX_GROUP_DESCRIPTION_LENGTH) {
+      return errorResponse(`群简介不能超过 ${MAX_GROUP_DESCRIPTION_LENGTH} 字`);
+    }
+
+    const announcement =
+      payload.announcement === undefined ? undefined : String(payload.announcement ?? '').trim();
+    if (announcement !== undefined && announcement.length > MAX_ANNOUNCEMENT_LENGTH) {
+      return errorResponse(`群公告不能超过 ${MAX_ANNOUNCEMENT_LENGTH} 字`);
+    }
+
+    const hasProfileUpdate =
+      name !== undefined || description !== undefined || avatarKey !== undefined;
+    const management = hasProfileUpdate
+      ? await canManageChannel(c.env.DB, channelId, session.userId, session.isAdmin)
+      : null;
+    if (hasProfileUpdate && !management) {
+      return errorResponse('只有群主或管理员可以编辑群组', 403, 'FORBIDDEN');
+    }
+
+    if (announcement !== undefined && !management) {
+      const membership = await getChannelMembership(c.env.DB, channelId, session.userId);
+      const allowed =
+        session.isAdmin || ['owner', 'admin'].includes(membership?.role || '');
+      if (!allowed) {
+        return errorResponse('只有群主或管理员可以发布群公告', 403, 'FORBIDDEN');
+      }
+    }
+
+    if (avatarKey !== undefined && avatarKey !== null) {
+      const avatarCheck = await validateAvatarKey(c.env, avatarKey, session.userId);
+      if (!avatarCheck.ok) {
+        return errorResponse(avatarCheck.message, avatarCheck.status || 400, avatarCheck.code);
+      }
+    }
+
+    const updates = [];
+    const binds = [];
+    if (name !== undefined) {
+      updates.push('name = ?');
+      binds.push(name);
+    }
+    if (description !== undefined) {
+      updates.push('description = ?');
+      binds.push(description);
+    }
+    if (avatarKey !== undefined) {
+      updates.push('avatar_key = ?');
+      binds.push(avatarKey);
+    }
+    if (announcement !== undefined) {
+      updates.push('announcement = ?', 'announcement_updated_at = CURRENT_TIMESTAMP', 'announcement_updated_by = ?');
+      binds.push(announcement, session.userId);
+    }
+
+    if (!updates.length) {
+      return c.json({ ok: true });
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+
+    try {
+      await c.env.DB.prepare(
+        `UPDATE channels
+         SET ${updates.join(', ')}
+         WHERE id = ?
+           AND kind IN ('public', 'private')
+           AND deleted_at IS NULL`
+      )
+        .bind(...binds, channelId)
+        .run();
+    } catch (error) {
+      if (String(error.message).includes('UNIQUE')) {
+        return errorResponse('群组名称已存在');
+      }
+      throw error;
+    }
+
+    if (announcement !== undefined) {
+      if (announcement) {
+        const latest = await c.env.DB
+          .prepare('SELECT content FROM channel_announcements WHERE channel_id = ? ORDER BY id DESC LIMIT 1')
+          .bind(Number(channelId))
+          .all();
+        if (latest.results?.[0]?.content !== announcement) {
+          const userRow = await c.env.DB
+            .prepare('SELECT display_name FROM users WHERE id = ? LIMIT 1')
+            .bind(Number(session.userId))
+            .all();
+          await c.env.DB
+            .prepare(
+              `INSERT INTO channel_announcements (channel_id, content, created_by, creator_name)
+               VALUES (?, ?, ?, ?)`
+            )
+            .bind(
+              Number(channelId),
+              announcement,
+              Number(session.userId),
+              userRow.results?.[0]?.display_name || '管理员'
+            )
+            .run();
+        }
+      } else {
+        await c.env.DB
+          .prepare('DELETE FROM channel_announcements WHERE channel_id = ?')
+          .bind(Number(channelId))
+          .run();
+      }
+    }
+
+    const memberIds = await listMemberIds(c.env.DB, channelId);
+    runBestEffort(c, notifyRoomsChanged(c.env, memberIds));
+
+    const updated = await getChannelById(c.env.DB, channelId);
+    return c.json({
+      channel: {
+        id: Number(updated.id),
+        name: updated.name,
+        description: updated.description,
+        announcement: updated.announcement || '',
+        announcementUpdatedAt: toISO(updated.announcement_updated_at),
+        avatarKey: updated.avatar_key || '',
+        avatarUrl: updated.avatar_key ? publicFileUrl(updated.avatar_key) : ''
+      }
+    });
+  });
+
+  app.post('/api/channels/:channelId/invite', async (c) => {
+    const session = c.get('session');
+    const channelId = Number(c.req.param('channelId'));
+    const payload = await parseJsonRequest(c.req.raw);
+    const channel = await getChannelById(c.env.DB, channelId);
+    if (!channel || channel.kind === 'dm') {
+      return errorResponse('群组不存在', 404);
+    }
+    const actorMembership = await getChannelMembership(c.env.DB, channelId, session.userId);
+    const allowed =
+      session.isAdmin || ['owner', 'admin'].includes(actorMembership?.role || '');
+    if (!allowed) {
+      return errorResponse('只有群主或管理员可以邀请成员', 403);
+    }
+
+    const userIds = normalizeMemberIds(payload).filter((userId) => userId !== session.userId);
+    const validInvitees = await ensureValidInvitees(c.env.DB, userIds);
+    if (!validInvitees.length) {
+      return errorResponse('没有可邀请的用户');
+    }
+
+    const statements = validInvitees.map((userId) =>
+      c.env.DB
+        .prepare(
+          `INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, invited_by)
+           VALUES (?, ?, 'member', ?)`
+        )
+        .bind(channelId, userId, session.userId)
+    );
+    await c.env.DB.batch(statements);
+    await c.env.DB.prepare(
+      `UPDATE channels
+       SET updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    )
+      .bind(channelId)
+      .run();
+
+    const memberIds = await listMemberIds(c.env.DB, channelId);
+    runBestEffort(c, notifyRoomsChanged(c.env, memberIds));
+
+    return c.json({
+      ok: true,
+      members: await listChannelMembers(c.env.DB, channelId)
+    });
+  });
+
+  app.delete('/api/channels/:channelId/members/:userId', async (c) => {
+    const session = c.get('session');
+    const channelId = Number(c.req.param('channelId'));
+    const userId = Number(c.req.param('userId'));
+    const channel = await getChannelById(c.env.DB, channelId);
+    if (!channel || channel.kind === 'dm') {
+      return errorResponse('群组不存在', 404);
+    }
+    const actorMembership = await getChannelMembership(c.env.DB, channelId, session.userId);
+    const actorRole = session.isAdmin ? 'owner' : actorMembership?.role || '';
+
+    const targetMembership = await getChannelMembership(c.env.DB, channelId, userId);
+    if (!targetMembership) {
+      return errorResponse('成员不存在', 404);
+    }
+
+    const canRemove =
+      actorRole === 'owner' || (actorRole === 'admin' && targetMembership.role === 'member');
+    if (!canRemove) {
+      return errorResponse('没有权限移除该成员', 403);
+    }
+
+    if (targetMembership.role === 'owner') {
+      return errorResponse('不能移除群主，请直接删除群组');
+    }
+
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `DELETE FROM channel_members
+         WHERE channel_id = ?
+           AND user_id = ?`
+      ).bind(channelId, userId),
+      c.env.DB.prepare(
+        `DELETE FROM room_reads
+         WHERE channel_id = ?
+           AND user_id = ?`
+      ).bind(channelId, userId),
+      c.env.DB.prepare(
+        `DELETE FROM user_room_settings
+         WHERE channel_id = ?
+           AND user_id = ?`
+      ).bind(channelId, userId),
+      c.env.DB.prepare(
+        `UPDATE channels
+         SET updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`
+      ).bind(channelId)
+    ]);
+
+    const remainingMemberIds = await listMemberIds(c.env.DB, channelId);
+    runBestEffort(
+      c,
+      Promise.allSettled([
+        notifyRoomRemoved(c.env, [userId], channel),
+        kickRoomSockets(c.env, channel, { userId, code: 4403 }),
+        notifyRoomsChanged(c.env, remainingMemberIds)
+      ])
+    );
+
+    return c.json({
+      ok: true,
+      members: await listChannelMembers(c.env.DB, channelId)
+    });
+  });
+
+  app.delete('/api/channels/:channelId', async (c) => {
+    const session = c.get('session');
+    const channelId = Number(c.req.param('channelId'));
+    const management = await canManageChannel(c.env.DB, channelId, session.userId, session.isAdmin);
+    if (!management) {
+      return errorResponse('只有群主或管理员可以删除群组', 403, 'FORBIDDEN');
+    }
+
+    try {
+      await removeChannel(c.env, channelId);
+    } catch (error) {
+      console.error('removeChannel failed', error);
+      return errorResponse('解散群组失败，请稍后重试', 500, 'INTERNAL');
+    }
+
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/admin/channels', async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT
+         c.id,
+         c.name,
+         c.description,
+         c.announcement,
+         c.announcement_updated_at,
+         c.avatar_key,
+         c.kind,
+         c.created_at,
+         owner.display_name AS owner_display_name,
+         (
+           SELECT COUNT(*)
+           FROM channel_members cm
+           WHERE cm.channel_id = c.id
+         ) AS member_count,
+         (
+           SELECT COUNT(*)
+           FROM messages m
+           WHERE m.channel_id = c.id AND m.deleted_at IS NULL
+         ) AS message_count
+       FROM channels c
+       LEFT JOIN users owner ON owner.id = c.created_by
+       WHERE c.deleted_at IS NULL
+         AND c.kind IN ('public', 'private')
+       ORDER BY c.created_at DESC`
+    ).all();
+
+    return c.json({
+      channels: results.map((row) => ({
+        id: Number(row.id),
+        name: row.name,
+        description: row.description,
+        avatarKey: row.avatar_key || '',
+        avatarUrl: row.avatar_key ? publicFileUrl(row.avatar_key) : '',
+        kind: row.kind,
+        createdAt: toISO(row.created_at),
+        ownerDisplayName: row.owner_display_name || '未知',
+        memberCount: Number(row.member_count),
+        messageCount: Number(row.message_count)
+      }))
+    });
+  });
+
+  app.delete('/api/admin/channels/:channelId', async (c) => {
+    const channelId = Number(c.req.param('channelId'));
+    try {
+      await removeChannel(c.env, channelId);
+    } catch (error) {
+      console.error('admin removeChannel failed', error);
+      return errorResponse('解散群组失败，请稍后重试', 500, 'INTERNAL');
+    }
+
+    return c.json({ ok: true });
+  });
+}

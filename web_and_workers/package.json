@@ -1,0 +1,32 @@
+{
+	"name": "edgechat",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev:frontend": "vite --config frontend/vite.config.js",
+		"build:frontend": "vite build --config frontend/vite.config.js",
+		"build": "npm run build:frontend",
+		"biome:write": "biome check --write .",
+		"biome:check": "biome check .",
+		"biome:ci": "biome ci .",
+		"check": "npm run biome:ci && npm run build",
+		"deploy": "npm run build && node scripts/setup-sfu.mjs --ensure && wrangler deploy",
+		"d1:apply": "node scripts/migrate-d1.mjs --remote",
+		"d1:migrate:local": "node scripts/migrate-d1.mjs --local",
+		"d1:migrate:remote": "node scripts/migrate-d1.mjs --remote",
+		"test": "node --test tests/*.test.mjs",
+		"deploy:full": "npm run build && node scripts/setup-sfu.mjs --ensure && wrangler deploy"
+	},
+	"dependencies": {
+		"hono": "^4.8.3",
+		"vue": "^3.5.13",
+		"vue-router": "^4.5.1"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.4.11",
+		"@vitejs/plugin-vue": "^5.2.3",
+		"vite": "^6.4.2",
+		"wrangler": "^4.11.1"
+	}
+}
