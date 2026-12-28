@@ -70,6 +70,8 @@ jobs:
 
       - name: Build Linux release
         working-directory: client
+        env:
+          CXXFLAGS: -Wno-error=deprecated-literal-operator -Wno-deprecated-literal-operator
         run: flutter build linux --release
 
       - name: Package Linux artifact
