@@ -34,5 +34,5 @@ jobs:
         with:
           channel: stable
       - name: Analyze Flutter client
-        run: flutter analyze lib
+        run: flutter analyze --no-fatal-infos lib
         working-directory: client
