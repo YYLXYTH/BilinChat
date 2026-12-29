@@ -159,14 +159,6 @@ onBeforeUnmount(() => {
             </span>
             <span>{{ isDm ? '聊天图片' : '群相册' }}</span>
           </button>
-          <button v-if="!isDm" type="button" class="chat-header-grid-item" @click="runView('essences')">
-            <span class="chat-header-grid-item__icon">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m12 3.8 2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8L12 3.8Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" />
-              </svg>
-            </span>
-            <span>群精华</span>
-          </button>
           <button v-if="!isDm" type="button" class="chat-header-grid-item" @click="runView('announcement')">
             <span class="chat-header-grid-item__icon">
               <svg viewBox="0 0 24 24" aria-hidden="true">

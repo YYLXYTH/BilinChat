@@ -1313,7 +1313,6 @@ class _ChatHeaderState extends State<_ChatHeader> {
         'album',
       ),
       if (!isDm) ...[
-        const _SidePanelItem('群精华', Icons.star_border_rounded, 'essences'),
         const _SidePanelItem('群公告', Icons.campaign_outlined, 'announcement'),
         const _SidePanelItem('群主页', Icons.home_outlined, 'home'),
       ],

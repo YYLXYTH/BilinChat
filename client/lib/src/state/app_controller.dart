@@ -3601,49 +3601,6 @@ class AppController extends ChangeNotifier {
     });
   }
 
-  void _setEssenceLocal(String roomKey, int messageId, bool value) {
-    final list = messagesByRoom[roomKey];
-    if (list == null) return;
-    final next = list.map((m) {
-      if (m.id != messageId) return m;
-      if (value) {
-        return m.copyWith(
-          isEssence: true,
-          essenceAddedAt:
-              m.essenceAddedAt ?? DateTime.now().toUtc().toIso8601String(),
-        );
-      }
-      return m.copyWith(isEssence: false);
-    }).toList();
-    messagesByRoom[roomKey] = next;
-    if (serverUrl != null) {
-      unawaited(
-        cacheStore.saveMessages(
-          serverUrl!,
-          roomKey,
-          next,
-          userId: _cacheUserId,
-        ),
-      );
-    }
-  }
-
-  Future<void> addEssence(Room room, int messageId) {
-    return _apiGuard(() async {
-      await api.addChannelEssence(room.id, messageId);
-      _setEssenceLocal(room.roomKey, messageId, true);
-      _safeNotify();
-    });
-  }
-
-  Future<void> removeEssence(Room room, int messageId) {
-    return _apiGuard(() async {
-      await api.removeChannelEssence(room.id, messageId);
-      _setEssenceLocal(room.roomKey, messageId, false);
-      _safeNotify();
-    });
-  }
-
   Future<void> jumpToMessage(Room room, int messageId) {
     return _apiGuard(() async {
       Room target = room;

@@ -66,7 +66,6 @@ const emit = defineEmits([
   'discard',
   'read',
   'at-bottom',
-  'add-essence',
   'toast',
   'open-image',
   'reply',
@@ -175,16 +174,6 @@ function contentSegments(content) {
     segments.push({ type: 'text', text: text.slice(lastIndex) });
   }
   return segments.length ? segments : [{ type: 'text', text }];
-}
-
-function canAddEssence(message) {
-  return Boolean(
-    props.canModerate &&
-      props.roomKind !== 'dm' &&
-      isNumericId(message?.id) &&
-      !message.pending &&
-      !message.failed
-  );
 }
 
 function attachmentKey(message) {
@@ -1155,19 +1144,6 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="msg-row__bubble-line">
-                <button
-                  v-if="canAddEssence(row.message) && row.own && !selectionMode"
-                  type="button"
-                  class="msg-essence-btn"
-                  title="设为群精华"
-                  aria-label="设为群精华"
-                  @click.stop="emit('add-essence', row.message)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m12 3.8 2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8L12 3.8Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" />
-                  </svg>
-                </button>
-
                 <div
                   class="msg-bubble"
                   :class="{
@@ -1321,18 +1297,6 @@ onBeforeUnmount(() => {
                   </p>
                 </div>
 
-                <button
-                  v-if="canAddEssence(row.message) && !row.own && !selectionMode"
-                  type="button"
-                  class="msg-essence-btn"
-                  title="设为群精华"
-                  aria-label="设为群精华"
-                  @click.stop="emit('add-essence', row.message)"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m12 3.8 2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8L12 3.8Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" />
-                  </svg>
-                </button>
               </div>
 
               <div

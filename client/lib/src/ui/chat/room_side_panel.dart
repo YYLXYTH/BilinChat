@@ -10,7 +10,7 @@ import 'shell_widgets.dart';
 /// Right side panel, ported from components/chat/RoomSidePanel.vue.
 ///
 /// Views: overview / home / members / invite / transfer / settings / files /
-/// album / essences / announcement. The panel owns its view state and keeps it
+/// album / announcement. The panel owns its view state and keeps it
 /// in sync with [activeView].
 class RoomSidePanel extends StatefulWidget {
   const RoomSidePanel({
@@ -79,14 +79,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
   String? _albumError;
   int _albumSeq = 0;
 
-  // Essences.
-  List<Message> _essences = <Message>[];
-  bool _essenceLoading = false;
-  bool _essenceLoaded = false;
-  bool _essenceHasMore = false;
-  String? _essenceError;
-  int _essenceSeq = 0;
-
   // Announcement composer / operation state.
   String _busyKey = '';
 
@@ -119,7 +111,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
       'settings',
       'files',
       'album',
-      'essences',
       'announcement',
     };
     if (!valid.contains(v)) return 'overview';
@@ -145,8 +136,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
         return _isDm ? '聊天文件' : '群文件';
       case 'album':
         return _isDm ? '聊天图片' : '群相册';
-      case 'essences':
-        return '群精华';
       case 'announcement':
         return '群公告';
     }
@@ -161,7 +150,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
         _view == 'members' ||
         _view == 'invite' ||
         _view == 'transfer' ||
-        _view == 'essences' ||
         _view == 'announcement') {
       return true;
     }
@@ -241,12 +229,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
     _albumHasMore = false;
     _albumError = null;
     _albumSeq++;
-    _essences = <Message>[];
-    _essenceLoading = false;
-    _essenceLoaded = false;
-    _essenceHasMore = false;
-    _essenceError = null;
-    _essenceSeq++;
     _busyKey = '';
     _nicknameCtrl.clear();
     _myTitleCtrl.text = room.myTitle;
@@ -324,7 +306,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
         _filesLoaded = false;
       }
       if (view == 'album') _albumLoaded = false;
-      if (view == 'essences') _essenceLoaded = false;
     }
     setState(() {
       _viewRaw = view;
@@ -354,9 +335,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
     }
     if (view == 'album' && !_albumLoaded && !_albumLoading) {
       _loadAlbum(reset: true);
-    }
-    if (view == 'essences' && !_essenceLoaded && !_essenceLoading) {
-      _loadEssences(reset: true);
     }
     if (view == 'announcement') {
       controller.loadAnnouncements(room.id);
@@ -480,43 +458,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
       setState(() {
         _albumLoading = false;
         _albumError = shellErrText(e, fallback: '加载群相册失败');
-      });
-    }
-  }
-
-  Future<void> _loadEssences({required bool reset}) async {
-    if (_essenceLoading && !reset) return;
-    final seq = ++_essenceSeq;
-    setState(() {
-      if (reset) {
-        _essences = <Message>[];
-        _essenceLoaded = true;
-        _essenceHasMore = false;
-      }
-      _essenceLoading = true;
-      _essenceError = null;
-    });
-    try {
-      final res = await controller.api.getChannelEssences(
-        room.id,
-        before: reset || _essences.isEmpty ? null : _essences.last.id,
-        limit: 30,
-      );
-      if (!mounted || seq != _essenceSeq) return;
-      setState(() {
-        if (reset) _essences = <Message>[];
-        final ids = _essences.map((m) => m.id).toSet();
-        for (final m in res.essences) {
-          if (ids.add(m.id)) _essences.add(m);
-        }
-        _essenceHasMore = res.hasMore;
-        _essenceLoading = false;
-      });
-    } catch (e) {
-      if (!mounted || seq != _essenceSeq) return;
-      setState(() {
-        _essenceLoading = false;
-        _essenceError = shellErrText(e, fallback: '加载群精华失败');
       });
     }
   }
@@ -793,26 +734,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
     );
   }
 
-  Future<void> _removeEssence(Message item) async {
-    final ok = await shellConfirm(
-      context,
-      title: '取消群精华',
-      message: '确定将该条消息移出群精华吗？',
-      confirmLabel: '移出群精华',
-      danger: true,
-    );
-    if (!ok || !mounted) return;
-    final done = await _run(
-      'remove-essence-${item.id}',
-      () => controller.removeEssence(room, item.id),
-      success: '已取消群精华',
-      fallback: '取消群精华失败',
-    );
-    if (done && mounted) {
-      setState(() => _essences.removeWhere((m) => m.id == item.id));
-    }
-  }
-
   Future<void> _openEditor() async {
     if (widget.onOpenEditor != null) {
       widget.onOpenEditor!();
@@ -898,8 +819,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
         return _buildFiles(context, c);
       case 'album':
         return _buildAlbum(context, c);
-      case 'essences':
-        return _buildEssences(context, c);
       case 'announcement':
         return _buildAnnouncement(context, c);
       case 'overview':
@@ -985,11 +904,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
               icon: Icons.photo_library_outlined,
               label: '群相册',
               onTap: () => _go('album'),
-            ),
-            _ToolItem(
-              icon: Icons.star_border_rounded,
-              label: '群精华',
-              onTap: () => _go('essences'),
             ),
             _ToolItem(
               icon: Icons.campaign_outlined,
@@ -2034,159 +1948,6 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 12)),
       ],
-    );
-  }
-
-  // -------------------------------- Essences --------------------------------
-
-  Widget _buildEssences(BuildContext context, FlatColors c) {
-    if (_essenceLoading && _essences.isEmpty) {
-      return Center(
-        child: Text(
-          '正在加载群精华…',
-          style: TextStyle(fontSize: 12.5, color: c.textMuted),
-        ),
-      );
-    }
-    if (_essenceError != null && _essences.isEmpty) {
-      return _EmptyBlock(
-        icon: Icons.star_border_rounded,
-        title: '群精华加载失败',
-        subtitle: _essenceError!,
-        actionLabel: '重试',
-        onAction: () => _loadEssences(reset: true),
-      );
-    }
-    if (_essences.isEmpty) {
-      return const _EmptyBlock(
-        icon: Icons.star_border_rounded,
-        title: '暂无群精华',
-        subtitle: '群主或管理员可在消息上点击星标添加。',
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 16),
-      itemCount: _essences.length + (_essenceHasMore ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index >= _essences.length) {
-          return _LoadMoreButton(
-            loading: _essenceLoading,
-            onTap: () => _loadEssences(reset: false),
-          );
-        }
-        final item = _essences[index];
-        final senderName = item.sender.displayName.isNotEmpty
-            ? item.sender.displayName
-            : item.sender.username;
-        final att = item.attachment;
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.fromLTRB(11, 10, 11, 8),
-          decoration: BoxDecoration(
-            color: c.bgSurface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: c.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  UiAvatar.size(
-                    senderName.isNotEmpty ? senderName : '成员',
-                    src: shellAbsUrl(controller, item.sender.avatarUrl),
-                    size: 28,
-                    radius: 8,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      senderName.isNotEmpty ? senderName : '成员',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (att != null)
-                    Text(
-                      formatBytes(att.size),
-                      style: TextStyle(fontSize: 11, color: c.textMuted),
-                    ),
-                ],
-              ),
-              if (item.content.trim().isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Text(
-                  item.content.trim(),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.6,
-                    color: c.textSecondary,
-                  ),
-                ),
-              ],
-              if (att != null && att.name.trim().isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: c.bgInput,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        att.isImage
-                            ? Icons.image_outlined
-                            : Icons.attach_file_rounded,
-                        size: 14,
-                        color: c.textMuted,
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          att.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: c.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  ShellTextButton(
-                    label: '定位原文',
-                    onTap: _busyKey.isEmpty ? () => _jump(item.id) : null,
-                  ),
-                  if (_canModerateRoom)
-                    ShellTextButton(
-                      label: _busyKey == 'remove-essence-${item.id}'
-                          ? '处理中…'
-                          : '取消精华',
-                      danger: true,
-                      onTap: _busyKey.isEmpty
-                          ? () => _removeEssence(item)
-                          : null,
-                    ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 

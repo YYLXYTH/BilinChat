@@ -198,27 +198,6 @@ export default {
 		const suffix = query.toString() ? `?${query.toString()}` : '';
 		return request(`/channels/${channelId}/files${suffix}`);
 	},
-	getRoomEssences(channelId, params = {}) {
-		const query = new URLSearchParams();
-		for (const [key, value] of Object.entries(params || {})) {
-			if (value !== undefined && value !== null && value !== '') {
-				query.set(key, String(value));
-			}
-		}
-		const suffix = query.toString() ? `?${query.toString()}` : '';
-		return request(`/channels/${channelId}/essences${suffix}`);
-	},
-	addRoomEssence(channelId, messageId) {
-		return request(
-			`/channels/${channelId}/essences`,
-			jsonOptions('POST', { messageId })
-		);
-	},
-	removeRoomEssence(channelId, messageId) {
-		return request(`/channels/${channelId}/essences/${messageId}`, {
-			method: 'DELETE'
-		});
-	},
 	searchUserMessages(params = {}) {
 		const query = new URLSearchParams();
 		for (const [key, value] of Object.entries(params || {})) {

@@ -283,7 +283,7 @@ test('quote recall: before recall quote keeps snapshot, after recall every db re
 	assertForwardUntouched(forward.quote);
 });
 
-test('quote recall covers HTTP read paths: history, sync, search, context, essences, admin room view', async () => {
+test('quote recall covers HTTP read paths: history, sync, search, context, admin room view', async () => {
 	const { db, env } = setup();
 	db.sqlite.prepare("UPDATE messages SET deleted_at = CURRENT_TIMESTAMP WHERE id = 1").run();
 	db.sqlite.prepare('INSERT INTO message_essences (message_id, channel_id, added_by) VALUES (2, 10, 1)').run();
@@ -308,8 +308,6 @@ test('quote recall covers HTTP read paths: history, sync, search, context, essen
 	const context = await expectRecalled('/api/messages/context?roomId=10&messageId=2');
 	assertRecalledQuote(context.messages.find((m) => m.id === 2).quote);
 
-	const essences = await expectRecalled('/api/channels/10/essences');
-	assertRecalledQuote(essences.essences.find((m) => m.id === 2).quote);
 
 	const adminRoom = await expectRecalled('/api/admin/rooms/public/10/messages?around=2');
 	assertRecalledQuote(adminRoom.messages.find((m) => m.id === 2).quote);

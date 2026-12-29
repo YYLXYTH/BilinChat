@@ -1525,7 +1525,7 @@ function openSidePanelView(view) {
 	}
 	const resolvedView =
 		activeRoom.value.kind === 'dm' &&
-		['overview', 'home', 'members', 'invite', 'transfer', 'essences', 'announcement'].includes(view)
+		['overview', 'home', 'members', 'invite', 'transfer', 'announcement'].includes(view)
 			? 'settings'
 			: view;
 	sidePanelView.value = resolvedView || 'overview';
@@ -1573,19 +1573,6 @@ async function handleHistoryCleared(payload) {
 	}
 	await loadMessages({ forceNetwork: true });
 	await refreshSidebar({ silent: true, force: true }).catch(() => {});
-}
-
-async function handleAddEssence(message) {
-	if (!activeRoom.value || !message?.id || typeof message.id !== 'number') {
-		return;
-	}
-	try {
-		await api.addRoomEssence(activeRoom.value.id, message.id);
-		message.isEssence = true;
-		showToast('已设为群精华');
-	} catch (currentError) {
-		showToast(currentError.message || '设置群精华失败');
-	}
 }
 
 function handleAnnouncementUpdated(channel) {
@@ -1947,7 +1934,6 @@ onBeforeUnmount(() => {
               @discard="discardFailed"
               @read="handleRead"
               @at-bottom="handleAtBottom"
-              @add-essence="handleAddEssence"
               @toast="showToast"
               @open-image="handleOpenImage"
               @reply="handleReply"

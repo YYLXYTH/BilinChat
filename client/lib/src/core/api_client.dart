@@ -905,28 +905,6 @@ class ApiClient implements CallSfuApi {
     return RoomFileList(files: files, hasMore: _asBoolValue(map['hasMore']));
   }
 
-  Future<RoomEssenceList> getChannelEssences(
-    int channelId, {
-    int? before,
-    int limit = 30,
-  }) async {
-    final query = <String, String>{
-      if (before != null) 'before': '$before',
-      'limit': '$limit',
-    };
-    final body = await get('/api/channels/$channelId/essences', query: query);
-    final map = body is Map
-        ? Map<String, dynamic>.from(body)
-        : <String, dynamic>{};
-    final essences = _mapList(map['essences'])
-        .map((m) => Message.fromJson(m))
-        .toList();
-    return RoomEssenceList(
-      essences: essences,
-      hasMore: _asBoolValue(map['hasMore']),
-    );
-  }
-
   static List<ChannelAnnouncement> _parseAnnouncements(dynamic body) {
     final items = body is Map ? body['items'] : null;
     return _mapList(items).map(ChannelAnnouncement.fromJson).toList();
@@ -958,16 +936,6 @@ class ApiClient implements CallSfuApi {
       '/api/channels/$channelId/announcements/$announcementId',
     );
     return _parseAnnouncements(body);
-  }
-
-  Future<void> addChannelEssence(int channelId, int messageId) async {
-    await post('/api/channels/$channelId/essences', <String, dynamic>{
-      'messageId': messageId,
-    });
-  }
-
-  Future<void> removeChannelEssence(int channelId, int messageId) async {
-    await delete('/api/channels/$channelId/essences/$messageId');
   }
 
   Future<MessageSearchResults> searchMessages({

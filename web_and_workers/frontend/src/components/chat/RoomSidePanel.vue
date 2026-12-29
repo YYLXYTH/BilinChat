@@ -92,13 +92,6 @@ const filesHasMore = ref(false);
 const fileKind = ref('all');
 const fileKeyword = ref('');
 
-const essences = ref([]);
-const essencesLoading = ref(false);
-const essencesHasMore = ref(false);
-
-let filesTimer = null;
-let filesRequestSeq = 0;
-let essencesRequestSeq = 0;
 
 const isDm = computed(() => props.room?.kind === 'dm');
 const isOwner = computed(
@@ -113,7 +106,7 @@ const notifyOptions = [
 
 const effectiveView = computed(() => {
 	const view = currentView.value || 'overview';
-	if (isDm.value && ['overview', 'home', 'members', 'invite', 'transfer', 'essences', 'announcement'].includes(view)) {
+	if (isDm.value && ['overview', 'home', 'members', 'invite', 'transfer', 'announcement'].includes(view)) {
 		return 'settings';
 	}
 	return view;
@@ -137,8 +130,6 @@ const viewTitle = computed(() => {
 			return isDm.value ? '聊天文件' : '群文件';
 		case 'album':
 			return isDm.value ? '聊天图片' : '群相册';
-		case 'essences':
-			return '群精华';
 		case 'announcement':
 			return '群公告';
 		default:
@@ -462,49 +453,6 @@ function scheduleFileSearch() {
 	}, 250);
 }
 
-async function loadEssences(reset = false) {
-	if (!props.room || essencesLoading.value) {
-		return;
-	}
-	const seq = ++essencesRequestSeq;
-	const roomId = props.room.id;
-	essencesLoading.value = true;
-	if (reset) {
-		essences.value = [];
-	}
-	try {
-		const before = !reset && essences.value.length ? essences.value[essences.value.length - 1].id : undefined;
-		const payload = await api.getRoomEssences(roomId, { before, limit: 30 });
-		if (seq !== essencesRequestSeq || Number(props.room?.id) !== Number(roomId)) {
-			return;
-		}
-		const list = Array.isArray(payload?.essences) ? payload.essences : [];
-		essences.value = reset ? list : [...essences.value, ...list];
-		essencesHasMore.value = Boolean(payload?.hasMore);
-	} catch (error) {
-		if (seq === essencesRequestSeq) {
-			emit('toast', error.message || '加载群精华失败');
-		}
-	} finally {
-		if (seq === essencesRequestSeq) {
-			essencesLoading.value = false;
-		}
-	}
-}
-
-async function removeEssence(item) {
-	if (!window.confirm('确定将该条消息移出群精华吗？')) {
-		return;
-	}
-	try {
-		await api.removeRoomEssence(props.room.id, item.id);
-		essences.value = essences.value.filter((entry) => entry.id !== item.id);
-		emit('toast', '已取消群精华');
-	} catch (error) {
-		emit('toast', error.message || '操作失败');
-	}
-}
-
 function jumpTo(item) {
 	emit('jump-to-message', Number(item.id || item.messageId));
 }
@@ -650,17 +598,14 @@ watch(
 	() => {
 		currentView.value = props.activeView || defaultView();
 		filesRequestSeq += 1;
-		essencesRequestSeq += 1;
 		announcementsRequestSeq += 1;
 		files.value = [];
-		essences.value = [];
 		announcements.value = [];
 		announcementsLoading.value = false;
 		announcementsError.value = '';
 		announcementDraft.value = '';
 		deletingAnnouncementId.value = 0;
 		filesHasMore.value = false;
-		essencesHasMore.value = false;
 		memberQuery.value = '';
 		editingTitleUserId.value = 0;
 		selectedInviteIds.value = [];
@@ -693,9 +638,6 @@ watch(effectiveView, (view) => {
 	if (view === 'files' || view === 'album') {
 		loadFiles(true);
 	}
-	if (view === 'essences') {
-		loadEssences(true);
-	}
 	if (view === 'settings') {
 		syncDrafts();
 	}
@@ -724,9 +666,6 @@ onMounted(() => {
 	if (effectiveView.value === 'files' || effectiveView.value === 'album') {
 		loadFiles(true);
 	}
-	if (effectiveView.value === 'essences') {
-		loadEssences(true);
-	}
 	loadAnnouncements(effectiveView.value === 'announcement');
 });
 
@@ -737,7 +676,6 @@ onBeforeUnmount(() => {
 		clearTimeout(filesTimer);
 	}
 	filesRequestSeq += 1;
-	essencesRequestSeq += 1;
 	announcementsRequestSeq += 1;
 });
 </script>
@@ -807,14 +745,6 @@ onBeforeUnmount(() => {
                 </svg>
               </span>
               <span>群相册</span>
-            </button>
-            <button type="button" class="rsp-tool" @click="go('essences')">
-              <span class="rsp-tool__icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m12 3.8 2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8L12 3.8Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" />
-                </svg>
-              </span>
-              <span>群精华</span>
             </button>
             <button type="button" class="rsp-tool" @click="go('announcement')">
               <span class="rsp-tool__icon">
@@ -1172,31 +1102,6 @@ onBeforeUnmount(() => {
           <div v-if="filesHasMore" class="rsp-more">
             <UiButton variant="secondary" size="sm" :disabled="filesLoading" @click="loadFiles(false)">
               {{ filesLoading ? '加载中…' : '加载更多' }}
-            </UiButton>
-          </div>
-        </template>
-
-        <!-- 群精华 -->
-        <template v-else-if="effectiveView === 'essences'">
-          <div v-if="essencesLoading && !essences.length" class="rsp-empty">正在加载群精华…</div>
-          <div v-else-if="!essences.length" class="rsp-empty">暂无群精华，群主或管理员可在消息上点击星标添加。</div>
-          <article v-for="item in essences" :key="`ess-${item.id}`" class="rsp-essence">
-            <div class="rsp-essence__meta">
-              <strong>{{ item.sender?.displayName || '成员' }}</strong>
-              <span>{{ formatSize(item.attachment?.size) }}</span>
-            </div>
-            <p v-if="item.content" class="rsp-pre-wrap">{{ item.content }}</p>
-            <a v-if="item.attachment?.url" :href="item.attachment.url" target="_blank" rel="noreferrer" class="rsp-text-btn">
-              {{ item.attachment.name || '查看附件' }}
-            </a>
-            <div class="rsp-essence__ops">
-              <button type="button" class="rsp-text-btn" @click="jumpTo(item)">定位原文</button>
-              <button v-if="canModerate" type="button" class="rsp-text-btn rsp-text-btn--danger" @click="removeEssence(item)">取消精华</button>
-            </div>
-          </article>
-          <div v-if="essencesHasMore" class="rsp-more">
-            <UiButton variant="secondary" size="sm" :disabled="essencesLoading" @click="loadEssences(false)">
-              {{ essencesLoading ? '加载中…' : '加载更多' }}
             </UiButton>
           </div>
         </template>

@@ -429,18 +429,6 @@ class _MessageListState extends State<MessageList> {
     unawaited(_loadOlder());
   }
 
-  Future<void> _addEssence(Message m) async {
-    if (m.id <= 0) return;
-    try {
-      await _c.addEssence(_room, m.id);
-      if (mounted) widget.onToast?.call('已设为群精华');
-    } catch (e) {
-      if (mounted) {
-        widget.onToast?.call(_errText(e, '设置群精华失败'));
-      }
-    }
-  }
-
   Future<void> _retry(Message m) async {
     final id = m.clientMsgId;
     if (id == null || id.isEmpty) return;
@@ -826,7 +814,6 @@ class _MessageListState extends State<MessageList> {
     final memberById = <int, UserInfo>{
       for (final m in controller.activeMembers) m.id: m,
     };
-    final canModerate = controller.activeCanModerate;
     final forceBuild = highlightId > 0 || _activeHighlightId > 0;
     final selectionMode = _selectedIds.isNotEmpty;
     final selectedCount = _selectedIds.length;
@@ -912,10 +899,6 @@ class _MessageListState extends State<MessageList> {
                     );
                 final renderAsImage =
                     imageUrl.isNotEmpty && !failedImage;
-                final canEssence = canModerate &&
-                    !_isDm &&
-                    m.id > 0 &&
-                    m.status == MessageSendStatus.sent;
                 final selected = m.id > 0 && _selectedIds.contains(m.id);
                 child = _MessageRowView(
                   key: _keyFor(m),
@@ -929,7 +912,6 @@ class _MessageListState extends State<MessageList> {
                   avatarGap: avatarGap,
                   highlighted:
                       _activeHighlightId > 0 && m.id == _activeHighlightId,
-                  canEssence: canEssence,
                   renderAsImage: renderAsImage,
                   imageUrl: imageUrl,
                   touchMode: touchMode,
@@ -942,7 +924,6 @@ class _MessageListState extends State<MessageList> {
                   onOpenImage: _openImage,
                   onOpenFile: _openFile,
                   onQuoteTap: (quote) => unawaited(_handleQuoteTap(quote)),
-                  onAddEssence: () => unawaited(_addEssence(m)),
                   onRetry: () => unawaited(_retry(m)),
                   onDiscard: () => _discard(m),
                 );
@@ -1475,7 +1456,6 @@ class _MessageRowView extends StatefulWidget {
     required this.bodyMax,
     required this.avatarGap,
     required this.highlighted,
-    required this.canEssence,
     required this.renderAsImage,
     required this.imageUrl,
     required this.touchMode,
@@ -1487,7 +1467,6 @@ class _MessageRowView extends StatefulWidget {
     required this.onOpenImage,
     required this.onOpenFile,
     required this.onQuoteTap,
-    required this.onAddEssence,
     required this.onRetry,
     required this.onDiscard,
   });
@@ -1501,7 +1480,6 @@ class _MessageRowView extends StatefulWidget {
   final double bodyMax;
   final double avatarGap;
   final bool highlighted;
-  final bool canEssence;
   final bool renderAsImage;
   final String imageUrl;
   final bool touchMode;
@@ -1513,7 +1491,6 @@ class _MessageRowView extends StatefulWidget {
   final void Function(Message message) onOpenImage;
   final void Function(Attachment attachment) onOpenFile;
   final void Function(MessageQuote quote) onQuoteTap;
-  final VoidCallback onAddEssence;
   final VoidCallback onRetry;
   final VoidCallback onDiscard;
 
@@ -1693,22 +1670,10 @@ class _MessageRowViewState extends State<_MessageRowView> {
 
     final bubbleSurface =
         pending ? Opacity(opacity: 0.72, child: bubble) : bubble;
-    final essenceSlot = _buildEssenceSlot(c);
-
     final bubbleLine = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        if (own && essenceSlot != null) ...[
-          essenceSlot,
-          const SizedBox(width: 6),
-        ],
-        Flexible(child: bubbleSurface),
-        if (!own && essenceSlot != null) ...[
-          const SizedBox(width: 6),
-          essenceSlot,
-        ],
-      ],
+      children: [Flexible(child: bubbleSurface)],
     );
 
     final body = ConstrainedBox(
@@ -1830,56 +1795,6 @@ class _MessageRowViewState extends State<_MessageRowView> {
             ),
           time,
         ],
-      ),
-    );
-  }
-
-  Widget? _buildEssenceSlot(FlatColors c) {
-    final isEssence = _m.isEssence;
-    final dim = widget.touchMode ? 24.0 : 28.0;
-    final iconSize = widget.touchMode ? 16.0 : 18.0;
-    if (!widget.canEssence) {
-      if (!isEssence || widget.isDm || _m.id <= 0) return null;
-      return Tooltip(
-        message: '群精华',
-        child: SizedBox(
-          width: dim,
-          height: dim,
-          child: Icon(
-            Icons.star_rounded,
-            size: iconSize,
-            color: c.violet.withValues(alpha: 0.85),
-          ),
-        ),
-      );
-    }
-    final visible = _hovered || widget.touchMode;
-    return IgnorePointer(
-      ignoring: !visible,
-      child: Opacity(
-        opacity: visible ? (_hovered ? 1.0 : 0.6) : 0.0,
-        child: Tooltip(
-          message: isEssence ? '已设为群精华' : '设为群精华',
-          child: _HoverTap(
-            onTap: widget.onAddEssence,
-            builder: (context, hover) => Container(
-              width: dim,
-              height: dim,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: hover ? c.accentSoft : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                isEssence ? Icons.star_rounded : Icons.star_border_rounded,
-                size: iconSize,
-                color: hover
-                    ? c.accent
-                    : (isEssence ? c.violet : c.textMuted),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
