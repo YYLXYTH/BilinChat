@@ -98,7 +98,9 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # AGP 9.x lint (lintVital) requires Java 21+: List.removeLast()
+          # only exists since Java 21 and crashes lint under JDK 17.
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
