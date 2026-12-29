@@ -1,7 +1,7 @@
-export const PRIMARY_AUTH_KEY = 'edgechat.token';
+export const PRIMARY_AUTH_KEY = 'tonechat.token';
 export const LEGACY_AUTH_KEY = 'cfchat.token';
-export const REMEMBER_LOGIN_KEY = 'edgechat.remember';
-export const AUTH_INVALID_EVENT = 'edgechat:auth-invalid';
+export const REMEMBER_LOGIN_KEY = 'tonechat.remember';
+export const AUTH_INVALID_EVENT = 'tonechat:auth-invalid';
 export const LEGACY_AUTH_INVALID_EVENT = 'cfchat:auth-invalid';
 
 const AUTH_INVALID_EVENTS = [AUTH_INVALID_EVENT, LEGACY_AUTH_INVALID_EVENT];

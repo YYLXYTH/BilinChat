@@ -97,7 +97,7 @@ Future<String?> _pickSavePath(String safeName) async {
     if (target == null || target.trim().isEmpty) return null;
     return target;
   } catch (_) {
-    final dir = Directory('${Directory.systemTemp.path}/edgechat_saved');
+    final dir = Directory('${Directory.systemTemp.path}/tonechat_saved');
     if (!await dir.exists()) await dir.create(recursive: true);
     return '${dir.path}/${DateTime.now().millisecondsSinceEpoch}_$safeName';
   }

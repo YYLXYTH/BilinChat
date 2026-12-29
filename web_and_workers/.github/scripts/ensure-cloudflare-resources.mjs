@@ -30,12 +30,12 @@ function readEnv(...names) {
 }
 
 const d1DatabaseName =
-  readEnv("EDGECHAT_D1_DATABASE_NAME", "CFCHAT_D1_DATABASE_NAME") ?? LEGACY_D1_DATABASE_NAME;
+  readEnv("TONECHAT_D1_DATABASE_NAME", "CFCHAT_D1_DATABASE_NAME") ?? LEGACY_D1_DATABASE_NAME;
 const kvNamespaceTitle =
-  readEnv("EDGECHAT_KV_NAMESPACE_TITLE", "CFCHAT_KV_NAMESPACE_TITLE") ??
+  readEnv("TONECHAT_KV_NAMESPACE_TITLE", "CFCHAT_KV_NAMESPACE_TITLE") ??
   LEGACY_KV_NAMESPACE_TITLE;
 const r2BucketName =
-  readEnv("EDGECHAT_R2_BUCKET_NAME", "CFCHAT_R2_BUCKET_NAME") ?? "edgechat-files";
+  readEnv("TONECHAT_R2_BUCKET_NAME", "CFCHAT_R2_BUCKET_NAME") ?? "edgechat-files";
 
 function setOutput(name, value) {
   const stringValue = String(value);

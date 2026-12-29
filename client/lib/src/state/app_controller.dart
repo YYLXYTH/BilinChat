@@ -1580,7 +1580,7 @@ class AppController extends ChangeNotifier {
     try {
       await PlatformBridge.instance.stopBackgroundService();
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('edgechat.bgtaskEnabled', false);
+      await prefs.setBool('tonechat.bgtaskEnabled', false);
     } catch (_) {}
   }
 
@@ -4280,7 +4280,7 @@ class AppController extends ChangeNotifier {
     if (!Platform.isAndroid || isWindowActive) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool('edgechat.bgtaskEnabled') != true) return false;
+      if (prefs.getBool('tonechat.bgtaskEnabled') != true) return false;
       return await PlatformBridge.instance.isBackgroundServiceRunning();
     } catch (_) {
       return false;

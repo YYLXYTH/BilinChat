@@ -6,12 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:edgechat_client/src/core/api_client.dart';
-import 'package:edgechat_client/src/core/cache_store.dart';
-import 'package:edgechat_client/src/core/models.dart';
-import 'package:edgechat_client/src/core/server_url.dart';
-import 'package:edgechat_client/src/core/chat_state.dart';
-import 'package:edgechat_client/src/core/local_files_cache.dart';
+import 'package:tonechat_client/src/core/api_client.dart';
+import 'package:tonechat_client/src/core/cache_store.dart';
+import 'package:tonechat_client/src/core/models.dart';
+import 'package:tonechat_client/src/core/server_url.dart';
+import 'package:tonechat_client/src/core/chat_state.dart';
+import 'package:tonechat_client/src/core/local_files_cache.dart';
 
 void main() {
   group('服务器地址规范化', () {
@@ -40,7 +40,7 @@ void main() {
 
     test('邀请链接解析', () {
       expect(extractInviteToken('https://a.com/register/abc123?x=1'), 'abc123');
-      expect(extractInviteToken('edgechat://register/tok999'), 'tok999');
+      expect(extractInviteToken('tonechat://register/tok999'), 'tok999');
       expect(extractInviteToken('plainToken'), 'plainToken');
       expect(extractServerFromInviteUrl('https://a.com:8443/register/tok'), 'https://a.com:8443');
     });
@@ -392,7 +392,7 @@ void main() {
         );
 
         // 旧版散落在根目录的未归属文件会被清理，账号子目录保留。
-        final root = Directory('${Directory.systemTemp.path}/edgechat_files');
+        final root = Directory('${Directory.systemTemp.path}/tonechat_files');
         if (!await root.exists()) await root.create(recursive: true);
         final legacy = File('${root.path}/legacy_$stamp.tmp');
         await legacy.writeAsString('legacy');
@@ -437,7 +437,7 @@ void main() {
     });
 
     test('上传超时覆盖发送与读取响应体的完整过程', () async {
-      final tmp = File('${Directory.systemTemp.path}/edgechat_upload_timeout_test.txt')
+      final tmp = File('${Directory.systemTemp.path}/tonechat_upload_timeout_test.txt')
         ..writeAsStringSync('hello');
       try {
         final api = ApiClient(

@@ -843,7 +843,7 @@ void WritePendingPopupTarget(int64_t room_id, const std::string& kind) {
   if (!len) return;
   std::wstring path = temp;
   if (!path.empty() && path.back() != L'\\') path += L"\\";
-  path += L"edgechat_popup_target.txt";
+  path += L"tonechat_popup_target.txt";
   const std::string content = kind + ":" + std::to_string(room_id);
   HANDLE file = ::CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -861,7 +861,7 @@ bool ConsumePendingPopupTarget(int64_t* room_id, std::string* kind) {
   if (!len) return false;
   std::wstring path = temp;
   if (!path.empty() && path.back() != L'\\') path += L"\\";
-  path += L"edgechat_popup_target.txt";
+  path += L"tonechat_popup_target.txt";
   HANDLE file = ::CreateFileW(
       path.c_str(), GENERIC_READ,
       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
@@ -1352,7 +1352,7 @@ void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger) 
   g_main_hwnd = main_hwnd;
   if (messenger && !g_channel) {
     g_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-        messenger, "edgechat/platform",
+        messenger, "tonechat/platform",
         &flutter::StandardMethodCodec::GetInstance());
     g_channel->SetMethodCallHandler(&HandleMethodCall);
   }

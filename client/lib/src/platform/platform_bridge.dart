@@ -15,7 +15,7 @@ class PlatformBridge {
   PlatformBridge._();
   static final PlatformBridge instance = PlatformBridge._();
 
-  static const MethodChannel _channel = MethodChannel('edgechat/platform');
+  static const MethodChannel _channel = MethodChannel('tonechat/platform');
 
   /// Event types emitted to app:
   /// - 'trayOpen', 'trayToggle', 'traySettings', 'trayQuit', 'trayToggleMute'
@@ -235,7 +235,7 @@ class PlatformBridge {
     if (Platform.isLinux) {
       try {
         final home = Platform.environment['HOME'] ?? '';
-        final f = File('$home/.config/autostart/edgechat.desktop');
+        final f = File('$home/.config/autostart/tonechat.desktop');
         if (!await f.exists()) return false;
         final t = await f.readAsString();
         return !t.contains('X-GNOME-Autostart-enabled=false');
@@ -256,7 +256,7 @@ class PlatformBridge {
         final home = Platform.environment['HOME'] ?? '';
         final dir = Directory('$home/.config/autostart');
         if (!await dir.exists()) await dir.create(recursive: true);
-        final f = File('${dir.path}/edgechat.desktop');
+        final f = File('${dir.path}/tonechat.desktop');
         if (!enabled) {
           if (await f.exists()) await f.delete();
         } else {

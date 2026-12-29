@@ -100,7 +100,7 @@ let searchRequestSeq = 0;
 
 const recentStorageKey = computed(() => {
   const id = Number(props.session?.userId || 0);
-  return `edgechat.recentSearches.${id || 'guest'}`;
+  return `tonechat.recentSearches.${id || 'guest'}`;
 });
 
 const normalizedQuery = computed(() => query.value.trim().toLowerCase());

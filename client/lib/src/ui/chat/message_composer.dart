@@ -68,7 +68,7 @@ class MessageComposer extends StatefulWidget {
 }
 
 class _MessageComposerState extends State<MessageComposer> {
-  static const String _sendModeKey = 'edgechat.composer.sendMode';
+  static const String _sendModeKey = 'tonechat.composer.sendMode';
 
   final OverlayPortalController _mentionPortal = OverlayPortalController();
   final OverlayPortalController _sendPortal = OverlayPortalController();

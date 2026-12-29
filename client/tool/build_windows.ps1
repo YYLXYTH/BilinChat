@@ -316,7 +316,7 @@ try {
 
     $releaseDir = Join-Path $clientRoot 'build\windows\x64\runner\Release'
     Write-Host "构建成功！产物目录：$releaseDir" -ForegroundColor Green
-    Write-Host '发布时请整体分发该 Release 文件夹（含 edgechat_client.exe、libwebrtc.dll、flutter_webrtc_plugin.dll、flutter_windows.dll、data 等）。'
+    Write-Host '发布时请整体分发该 Release 文件夹（含 tonechat_client.exe、libwebrtc.dll、flutter_webrtc_plugin.dll、flutter_windows.dll、data 等）。'
 } finally {
     Pop-Location
 }

@@ -2,9 +2,9 @@ import { ref } from 'vue';
 import api from '../api.js';
 import { dispatchAuthInvalid, getStoredToken } from '../auth-storage.js';
 
-const CHANNEL_NAME = 'edgechat-inbox';
-const LEADER_KEY = 'edgechat.inbox.leader';
-const DEVICE_KEY = 'edgechat.deviceId';
+const CHANNEL_NAME = 'tonechat-inbox';
+const LEADER_KEY = 'tonechat.inbox.leader';
+const DEVICE_KEY = 'tonechat.deviceId';
 const TICK_MS = 1000;
 const LEADER_TTL_MS = 5000;
 const PING_MS = 25000;

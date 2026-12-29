@@ -50,19 +50,19 @@ class CacheStore {
 
   final FlutterSecureStorage _secure;
 
-  static const String serverUrlKey = 'edgechat.serverUrl';
-  static const String deviceIdKey = 'edgechat.deviceId';
-  static const String themeModeKey = 'edgechat.themeMode';
-  static const String notifyEnabledKey = 'edgechat.notifyEnabled';
-  static const String notifySoundKey = 'edgechat.notifySound';
-  static const String qqPopupKey = 'edgechat.qqPopup';
-  static const String minimizeOnCloseKey = 'edgechat.minimizeOnClose';
-  static const String minimizeOnStartKey = 'edgechat.minimizeOnStart';
-  static const String mutedRoomsKey = 'edgechat.mutedRooms';
-  static const String bgtaskEnabledKey = 'edgechat.bgtaskEnabled';
+  static const String serverUrlKey = 'tonechat.serverUrl';
+  static const String deviceIdKey = 'tonechat.deviceId';
+  static const String themeModeKey = 'tonechat.themeMode';
+  static const String notifyEnabledKey = 'tonechat.notifyEnabled';
+  static const String notifySoundKey = 'tonechat.notifySound';
+  static const String qqPopupKey = 'tonechat.qqPopup';
+  static const String minimizeOnCloseKey = 'tonechat.minimizeOnClose';
+  static const String minimizeOnStartKey = 'tonechat.minimizeOnStart';
+  static const String mutedRoomsKey = 'tonechat.mutedRooms';
+  static const String bgtaskEnabledKey = 'tonechat.bgtaskEnabled';
 
   static const String _secureTokenKey = 'token';
-  static const String _fallbackTokenKey = 'edgechat.token';
+  static const String _fallbackTokenKey = 'tonechat.token';
 
   Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 

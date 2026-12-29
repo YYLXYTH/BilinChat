@@ -35,7 +35,7 @@ const state = reactive({
 	}
 });
 
-const LAST_USER_KEY = 'edgechat.lastUserId';
+const LAST_USER_KEY = 'tonechat.lastUserId';
 
 function clearAuthState() {
 	const userId = Number(state.session?.userId || 0);

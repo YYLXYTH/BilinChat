@@ -420,7 +420,7 @@ Web v3 新增个人控制事件（均为 `{ "type": "event", "event": "<名称>"
 {
   "provider": "ntfy",
   "endpoint": "https://ntfy.sh",
-  "topic": "edgechat-xxxxxxxxxxxx",
+  "topic": "tonechat-xxxxxxxxxxxx",
   "deviceId": "android-7f3a...（可选，<=128）",
   "platform": "android（可选，<=32）",
   "deviceName": "Pixel 9（可选，<=128）"
@@ -497,7 +497,7 @@ Web v3 新增个人控制事件（均为 `{ "type": "event", "event": "<名称>"
 
 现有迁移文件：
 - `worker/migrations/2026-12-24-client-realtime-r2.sql`：`client_msg_id`、附件尺寸、`channels.last_message_id`、`message_deletions`、推送订阅字段等。
-- `worker/migrations/2026-12-25-edgechat-web-v3.sql`（Web v3）：
+- `worker/migrations/2026-12-25-tonechat-web-v3.sql`（Web v3）：
   - `users.username_lower`（小写规范化用户名 + 唯一索引 `idx_users_username_lower`，老库大小写重名的非首条记录自动追加 `_<id>` 避让）；
   - `channels.announcement` / `announcement_updated_at` / `announcement_updated_by`；
   - `channel_members.nickname` / `title` / `exp` / `exp_date` / `exp_today`；

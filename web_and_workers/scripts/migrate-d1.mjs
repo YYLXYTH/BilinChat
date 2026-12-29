@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(scriptDir, '..');
-const dbName = process.env.EDGECHAT_D1_DATABASE_NAME || 'cfchat-db';
+const dbName = process.env.TONECHAT_D1_DATABASE_NAME || 'cfchat-db';
 const args = process.argv.slice(2);
 const isRemote = args.includes('--remote');
 const targetFlag = isRemote ? '--remote' : '--local';

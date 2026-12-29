@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue';
 import { playMessageSound } from './composables/useNotificationSound.js';
 
-const SETTINGS_KEY = 'edgechat.notify.settings';
-const MUTED_KEY = 'edgechat.notify.muted';
-const PROMPT_SESSION_KEY = 'edgechat.notify.promptSession';
+const SETTINGS_KEY = 'tonechat.notify.settings';
+const MUTED_KEY = 'tonechat.notify.muted';
+const PROMPT_SESSION_KEY = 'tonechat.notify.promptSession';
 const MAX_IN_PAGE_CARDS = 3;
 const CARD_TTL_MS = 5000;
 const NOTIFICATION_ICON = '/icon.png';

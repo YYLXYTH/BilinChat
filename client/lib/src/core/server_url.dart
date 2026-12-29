@@ -58,7 +58,7 @@ String extractInviteToken(String input) {
     final uri = Uri.tryParse(text);
     if (uri == null) return '';
     final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-    if (uri.scheme.toLowerCase() == 'edgechat') {
+    if (uri.scheme.toLowerCase() == 'tonechat') {
       if (uri.host.toLowerCase() == 'register' && segments.isNotEmpty) {
         return segments.first;
       }

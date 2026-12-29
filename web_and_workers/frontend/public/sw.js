@@ -1,6 +1,6 @@
 /* ToneChat PWA service worker: 安装能力、通知点击聚焦，以及 /files/ 媒体缓存。 */
-const MEDIA_CACHE_NAME = 'edgechat-media-v1';
-const MEDIA_CACHE_HEADER = 'x-edgechat-cached-at';
+const MEDIA_CACHE_NAME = 'tonechat-media-v1';
+const MEDIA_CACHE_HEADER = 'x-tonechat-cached-at';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

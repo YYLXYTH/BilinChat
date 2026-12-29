@@ -4,17 +4,17 @@ import 'dart:io';
 import 'cache_store.dart' show FileCacheStats;
 
 /// Helpers for the downloaded-attachment temp cache
-/// (`${Directory.systemTemp.path}/edgechat_files`).
+/// (`${Directory.systemTemp.path}/tonechat_files`).
 ///
 /// Temporary attachment files are stored per account in
-/// `edgechat_files/<accountDirName>` and are never removed on logout, session
+/// `tonechat_files/<accountDirName>` and are never removed on logout, session
 /// expiry, account switch or server switch. Every operation is scoped to the
 /// currently signed-in account so one account can never read, stat or clear
 /// another account's files.
 class LocalFilesCache {
   LocalFilesCache._();
 
-  static const String _rootName = 'edgechat_files';
+  static const String _rootName = 'tonechat_files';
   static const String _invalidDirName = '_invalid';
 
   static Future<void>? _legacyPurge;
@@ -37,7 +37,7 @@ class LocalFilesCache {
   }
 
   /// Cache directory for the given account. For invalid accounts this returns
-  /// a non-existent path under `edgechat_files/_invalid`.
+  /// a non-existent path under `tonechat_files/_invalid`.
   static Directory directoryFor(String serverUrl, int userId) {
     final name = accountDirName(serverUrl, userId);
     return Directory('${_root.path}${Platform.pathSeparator}$name');

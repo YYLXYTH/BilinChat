@@ -1,5 +1,5 @@
-import 'package:edgechat_client/src/core/api_client.dart';
-import 'package:edgechat_client/src/core/call_media.dart';
+import 'package:tonechat_client/src/core/api_client.dart';
+import 'package:tonechat_client/src/core/call_media.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 

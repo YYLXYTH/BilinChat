@@ -33,11 +33,11 @@ if errorlevel 1 (
 
 REM Step 4: Create admin user
 echo [4/5] Creating admin user...
-set EDGECHAT_ADMIN_USERNAME=admin
-set EDGECHAT_ADMIN_PASSWORD=admin
-set EDGECHAT_ADMIN_DISPLAY_NAME=Administrator
+set TONECHAT_ADMIN_USERNAME=admin
+set TONECHAT_ADMIN_PASSWORD=admin
+set TONECHAT_ADMIN_DISPLAY_NAME=Administrator
 call node .github/scripts/generate-admin-bootstrap-sql.mjs
-call npx wrangler d1 execute cfchat-db --local --file=.tmp/edgechat-admin-upsert.sql
+call npx wrangler d1 execute cfchat-db --local --file=.tmp/tonechat-admin-upsert.sql
 if errorlevel 1 (
     echo Failed to create admin user
     exit /b 1

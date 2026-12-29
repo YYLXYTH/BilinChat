@@ -1,4 +1,4 @@
-package com.edgechat.edgechat_client
+package com.tonechat.tonechat_client
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -43,7 +43,7 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 private const val TAG = "ToneChatNative"
-private const val NATIVE_PREFS = "edgechat_native"
+private const val NATIVE_PREFS = "tonechat_native"
 private const val CHANNEL_SERVICE = "foreground_service"
 private const val CHANNEL_MESSAGES = "messages"
 private const val SERVICE_NOTIFICATION_ID = 1
@@ -57,7 +57,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         methodChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "edgechat/platform"
+            "tonechat/platform"
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 handlePlatformCall(call, result)
@@ -100,7 +100,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         val uri = source.data
-        if (uri != null && uri.scheme == "edgechat") {
+        if (uri != null && uri.scheme == "tonechat") {
             source.data = null
             mainHandler.postDelayed({
                 methodChannel?.invokeMethod(
@@ -236,7 +236,7 @@ class MainActivity : FlutterActivity() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "channel error for ${call.method}: ${e.message}")
-            result.error("EDGECHAT_NATIVE_ERROR", e.message, null)
+            result.error("TONECHAT_NATIVE_ERROR", e.message, null)
         }
     }
 
@@ -334,8 +334,8 @@ class MainActivity : FlutterActivity() {
  */
 class ToneChatForegroundService : Service() {
     companion object {
-        const val ACTION_START = "com.edgechat.edgechat_client.action.START"
-        const val ACTION_STOP = "com.edgechat.edgechat_client.action.STOP"
+        const val ACTION_START = "com.tonechat.tonechat_client.action.START"
+        const val ACTION_STOP = "com.tonechat.tonechat_client.action.STOP"
 
         @Volatile
         var isRunning: Boolean = false
@@ -1056,7 +1056,7 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             return
         }
-        val prefs = context.getSharedPreferences("edgechat_native", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("tonechat_native", Context.MODE_PRIVATE)
         val autoStart = prefs.getBoolean("auto_start", false)
         if (!autoStart) return
         val serverUrl = prefs.getString("server_url", null)

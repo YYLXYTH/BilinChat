@@ -69,7 +69,7 @@ async function collectBackupPayload(db) {
   ]);
   return {
     exportedAt: new Date().toISOString(),
-    format: 'edgechat-export-v1',
+    format: 'tonechat-export-v1',
     users: users.results || [],
     channels: channels.results || [],
     channelMembers: members.results || [],
@@ -217,7 +217,7 @@ export function registerExtrasRoutes(app) {
     }
     const payload = await collectBackupPayload(c.env.DB);
     const stamp = payload.exportedAt.replace(/[:.]/g, '-');
-    const key = `backups/edgechat-${stamp}.json`;
+    const key = `backups/tonechat-${stamp}.json`;
     await c.env.FILES.put(key, JSON.stringify(payload), {
       httpMetadata: { contentType: 'application/json' }
     });

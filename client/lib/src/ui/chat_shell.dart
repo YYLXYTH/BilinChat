@@ -429,10 +429,32 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        return Scaffold(
+        final room = controller.activeRoom;
+        final panelOverlayOpen =
+            _sidePanelOpen && room != null && screenWidth < 1280;
+        final callOverlayOpen = room != null &&
+            controller.inCallOverlay &&
+            controller.currentCall != null;
+        final compactRoomOpen = screenWidth < 768 && room != null;
+        final canLeavePage =
+            panelOverlayOpen || callOverlayOpen || compactRoomOpen;
+        return PopScope(
+          canPop: !canLeavePage,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (panelOverlayOpen) {
+              _closeSidePanel();
+            } else if (callOverlayOpen) {
+              controller.minimizeCallOverlay();
+            } else if (compactRoomOpen && mounted) {
+              controller.closeActiveRoom();
+            }
+          },
+          child: Scaffold(
           backgroundColor: c.bgApp,
           body: Column(
             children: [
@@ -568,6 +590,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
                 ),
             ],
           ),
+        ),
         );
       },
     );

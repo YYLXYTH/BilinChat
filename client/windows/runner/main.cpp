@@ -42,7 +42,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       HWND existing =
           ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"ToneChat");
       if (!existing) {
-        existing = ::FindWindowW(nullptr, L"edgechat_client");
+        existing = ::FindWindowW(nullptr, L"tonechat_client");
       }
       if (existing) {
         ::ShowWindow(existing, ::IsIconic(existing) ? SW_RESTORE : SW_SHOW);

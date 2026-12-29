@@ -13,6 +13,7 @@
         android:label="ToneChat"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
@@ -39,7 +40,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="edgechat" android:host="register"/>
+                <data android:scheme="tonechat" android:host="register"/>
             </intent-filter>
         </activity>
 

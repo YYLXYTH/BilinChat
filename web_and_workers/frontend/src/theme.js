@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue';
 
-export const THEME_STORAGE_KEY = 'edgechat.theme';
+export const THEME_STORAGE_KEY = 'tonechat.theme';
 export const THEME_MODES = [
 	{ value: 'system', label: '跟随系统', description: '自动匹配系统深浅色' },
 	{ value: 'light', label: '浅色', description: '明亮、干净的浅色界面' },

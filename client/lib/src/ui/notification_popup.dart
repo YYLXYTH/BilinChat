@@ -68,7 +68,7 @@ class NotificationPopupApp extends StatefulWidget {
 
 class _NotificationPopupAppState extends State<NotificationPopupApp>
     with SingleTickerProviderStateMixin {
-  static const _channel = MethodChannel('edgechat/platform');
+  static const _channel = MethodChannel('tonechat/platform');
   late final AnimationController _controller;
   Timer? _closeTimer;
   bool _closing = false;

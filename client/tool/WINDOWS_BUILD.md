@@ -82,7 +82,7 @@ flutter build windows --release
 
 ```
 client\build\windows\x64\runner\Release\
-├── edgechat_client.exe               # 主程序
+├── tonechat_client.exe               # 主程序
 ├── flutter_windows.dll               # Flutter 引擎
 ├── flutter_webrtc_plugin.dll         # WebRTC 插件动态库
 ├── libwebrtc.dll                     # flutter_webrtc 原生依赖（由插件 CMake 自动拷贝到 Release 根目录）
@@ -95,4 +95,4 @@ client\build\windows\x64\runner\Release\
     └── flutter_assets\               # 资源文件
 ```
 
-**发布时请分发整个 `Release` 文件夹**（不能只拷贝 `edgechat_client.exe`），其中 `libwebrtc.dll` 是由 `windows/CMakeLists.txt` 的 `PLUGIN_BUNDLED_LIBRARIES` 自动安装到 exe 同目录的。
+**发布时请分发整个 `Release` 文件夹**（不能只拷贝 `tonechat_client.exe`），其中 `libwebrtc.dll` 是由 `windows/CMakeLists.txt` 的 `PLUGIN_BUNDLED_LIBRARIES` 自动安装到 exe 同目录的。

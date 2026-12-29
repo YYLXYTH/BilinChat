@@ -16,7 +16,7 @@
       // Apply the stored theme before first paint to avoid a flash of the wrong palette.
       (() => {
         try {
-          const stored = localStorage.getItem('edgechat.theme');
+          const stored = localStorage.getItem('tonechat.theme');
           const mode = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
           const dark =
             mode === 'dark' ||

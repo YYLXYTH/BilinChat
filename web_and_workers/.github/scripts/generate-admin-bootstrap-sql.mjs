@@ -5,23 +5,23 @@ import { resolve } from "node:path";
 import { hashPassword } from "../../worker/src/auth.js";
 
 const username = String(
-  process.env.EDGECHAT_ADMIN_USERNAME || process.env.CFCHAT_ADMIN_USERNAME || "",
+  process.env.TONECHAT_ADMIN_USERNAME || process.env.CFCHAT_ADMIN_USERNAME || "",
 ).trim();
-const password = String(process.env.EDGECHAT_ADMIN_PASSWORD || process.env.CFCHAT_ADMIN_PASSWORD || "");
+const password = String(process.env.TONECHAT_ADMIN_PASSWORD || process.env.CFCHAT_ADMIN_PASSWORD || "");
 const displayNameInput = String(
-  process.env.EDGECHAT_ADMIN_DISPLAY_NAME || process.env.CFCHAT_ADMIN_DISPLAY_NAME || "",
+  process.env.TONECHAT_ADMIN_DISPLAY_NAME || process.env.CFCHAT_ADMIN_DISPLAY_NAME || "",
 ).trim();
 const displayName = displayNameInput || username || "Administrator";
 
 if (!username) {
   throw new Error(
-    "Missing required environment variable: EDGECHAT_ADMIN_USERNAME (or legacy CFCHAT_ADMIN_USERNAME)",
+    "Missing required environment variable: TONECHAT_ADMIN_USERNAME (or legacy CFCHAT_ADMIN_USERNAME)",
   );
 }
 
 if (!password) {
   throw new Error(
-    "Missing required environment variable: EDGECHAT_ADMIN_PASSWORD (or legacy CFCHAT_ADMIN_PASSWORD)",
+    "Missing required environment variable: TONECHAT_ADMIN_PASSWORD (or legacy CFCHAT_ADMIN_PASSWORD)",
   );
 }
 
@@ -70,7 +70,7 @@ SET
 WHERE lower(username) = '${safeUsernameLower}';
 `.trim();
 
-  const outputPath = resolve(process.cwd(), ".tmp", "edgechat-admin-upsert.sql");
+  const outputPath = resolve(process.cwd(), ".tmp", "tonechat-admin-upsert.sql");
   mkdirSync(resolve(process.cwd(), ".tmp"), { recursive: true });
   writeFileSync(outputPath, `${sql}\n`, "utf8");
 

@@ -373,10 +373,10 @@ async function clearSelectedLocalCache() {
       if (cutoff.all) {
         await clearSyncMeta(userId);
         try {
-          localStorage.removeItem(`edgechat.drafts.${userId}`);
-          localStorage.removeItem(`edgechat.recentSearches.${userId}`);
-          localStorage.removeItem('edgechat.drafts.guest');
-          localStorage.removeItem('edgechat.recentSearches.guest');
+          localStorage.removeItem(`tonechat.drafts.${userId}`);
+          localStorage.removeItem(`tonechat.recentSearches.${userId}`);
+          localStorage.removeItem('tonechat.drafts.guest');
+          localStorage.removeItem('tonechat.recentSearches.guest');
         } catch {
           // ignore storage failures
         }
@@ -392,8 +392,8 @@ async function clearSelectedLocalCache() {
         }
         try {
           const keys = [
-            `edgechat.drafts.${userId}`,
-            `edgechat.recentSearches.${userId}`
+            `tonechat.drafts.${userId}`,
+            `tonechat.recentSearches.${userId}`
           ];
           for (const key of keys) {
             const raw = localStorage.getItem(key);

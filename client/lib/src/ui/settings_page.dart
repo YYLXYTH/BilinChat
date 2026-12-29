@@ -91,7 +91,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     final running = results[0] as bool;
     setState(() {
-      _bgEnabled = (prefs.getBool('edgechat.bgtaskEnabled') ?? false) || running;
+      _bgEnabled = (prefs.getBool('tonechat.bgtaskEnabled') ?? false) || running;
       _serviceRunning = running;
       _ignoringBattery = results[1] as bool;
       _manufacturer = results[2] as String;
@@ -271,7 +271,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _snack('请先登录后再开启后台常驻连接');
           return;
         }
-        final deviceId = prefs.getString('edgechat.deviceId') ?? '';
+        final deviceId = prefs.getString('tonechat.deviceId') ?? '';
         final ok = await PlatformBridge.instance.startBackgroundService(
           serverUrl: serverUrl,
           token: session.token,
@@ -281,7 +281,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _snack('后台服务启动失败，请检查系统后台运行权限');
           return;
         }
-        await prefs.setBool('edgechat.bgtaskEnabled', true);
+        await prefs.setBool('tonechat.bgtaskEnabled', true);
         if (mounted) {
           setState(() {
             _bgEnabled = true;
@@ -290,7 +290,7 @@ class _SettingsPageState extends State<SettingsPage> {
         }
       } else {
         await PlatformBridge.instance.stopBackgroundService();
-        await prefs.setBool('edgechat.bgtaskEnabled', false);
+        await prefs.setBool('tonechat.bgtaskEnabled', false);
         if (mounted) {
           setState(() {
             _bgEnabled = false;

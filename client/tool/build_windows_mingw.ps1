@@ -306,7 +306,7 @@ int main(void) {
         "-I$plugins\window_manager\windows\include", "-I$plugins\window_manager\windows"
     )
     $defines = @(
-        '-std=c++17', '-O2', '-DNDEBUG', '-DUNICODE', '-D_UNICODE', '-DEDGECHAT_MINGW_BUILD',
+        '-std=c++17', '-O2', '-DNDEBUG', '-DUNICODE', '-D_UNICODE', '-DTONECHAT_MINGW_BUILD',
         '-DFLUTTER_VERSION="1.0.0+1"', '-DFLUTTER_VERSION_MAJOR=1', '-DFLUTTER_VERSION_MINOR=0',
         '-DFLUTTER_VERSION_PATCH=0', '-DFLUTTER_VERSION_BUILD=1', '-DNOMINMAX'
     )
@@ -358,7 +358,7 @@ int main(void) {
     $release = Join-Path $root 'build\windows\x64\runner\Release'
     $releaseData = Join-Path $release 'data'
     New-Item -ItemType Directory -Force -Path $releaseData | Out-Null
-    $exePath = Join-Path $release 'edgechat_client.exe'
+    $exePath = Join-Path $release 'tonechat_client.exe'
     & $gxx -municode -mwindows -static -static-libgcc -static-libstdc++ '-Wl,-s' -o $exePath @objs (Join-Path $sdk 'flutter_windows.dll.lib') @libs
     if ($LASTEXITCODE -ne 0) { throw 'Linking failed' }
 
@@ -370,7 +370,7 @@ int main(void) {
     if (Test-Path $releaseAssets) { Remove-Item -Recurse -Force $releaseAssets }
     Copy-Item -Recurse -Force (Join-Path $root 'build\flutter_assets') $releaseAssets
 
-    foreach ($rel in @('edgechat_client.exe', 'flutter_windows.dll', 'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin')) {
+    foreach ($rel in @('tonechat_client.exe', 'flutter_windows.dll', 'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin')) {
         if (-not (Test-Path (Join-Path $release $rel))) { throw "Missing release artifact: $rel" }
     }
     $builtAppSo = Get-Item (Join-Path $root 'build\windows\app.so')

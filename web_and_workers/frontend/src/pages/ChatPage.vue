@@ -78,7 +78,7 @@ const maxMessageLength = computed(() =>
 const siteName = computed(() => store.site?.siteName || 'ToneChat');
 const siteIconUrl = computed(() => store.site?.siteIconUrl || '');
 const lastRoomStorageKey = computed(
-	() => `edgechat.lastRoom.${Number(session.value?.userId || 0) || 'guest'}`
+	() => `tonechat.lastRoom.${Number(session.value?.userId || 0) || 'guest'}`
 );
 
 let toastTimer = null;

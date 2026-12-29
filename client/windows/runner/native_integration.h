@@ -8,7 +8,7 @@ class BinaryMessenger;
 }
 
 // Initializes native tray icon, popup notification manager and the
-// "edgechat/platform" MethodChannel. Safe to call once per process.
+// "tonechat/platform" MethodChannel. Safe to call once per process.
 void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger);
 
 // Handles native-specific messages on the Flutter top-level window.

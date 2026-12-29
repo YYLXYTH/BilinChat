@@ -2,7 +2,7 @@
 /**
  * 自动配置 Cloudflare RealtimeKit：
  *   1. 验证 API Token 并检查 RealtimeKit 权限；
- *   2. 查找或自动创建 RealtimeKit App（默认名 edgechat）；
+ *   2. 查找或自动创建 RealtimeKit App（默认名 tonechat）；
  *   3. 尽力创建通话所需的 group_call_participant / group_call_host 预设（已存在则跳过）；
  *   4. 将 REALTIMEKIT_API_TOKEN / REALTIMEKIT_APP_ID / REALTIMEKIT_ACCOUNT_ID 写入 Worker secrets。
  *
@@ -95,7 +95,7 @@ async function main() {
 			process.env.CF_ACCOUNT_ID ||
 			''
 	).trim();
-	const appName = String(process.env.REALTIMEKIT_APP_NAME || 'edgechat').trim();
+	const appName = String(process.env.REALTIMEKIT_APP_NAME || 'tonechat').trim();
 
 	if (!token || !accountId) {
 		console.error(

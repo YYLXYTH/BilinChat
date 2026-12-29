@@ -259,7 +259,7 @@ export function useChatRoom({
 	const drafts = new Map();
 	let draftRoomKey = "";
 	let draftPersistTimer = null;
-	const draftStorageKey = `edgechat.drafts.${Number(session.value?.userId || 0) || "guest"}`;
+	const draftStorageKey = `tonechat.drafts.${Number(session.value?.userId || 0) || "guest"}`;
 
 	function readStoredDrafts() {
 		try {

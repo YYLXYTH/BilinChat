@@ -52,7 +52,7 @@ node scripts/setup-sfu.mjs
 
 | 参数 / 环境变量 | 作用 |
 | --- | --- |
-| `--app-name <name>` | SFU 应用名称，默认 `edgechat`；也可用环境变量 `REALTIME_SFU_APP_NAME`。同名则复用，否则新建 |
+| `--app-name <name>` | SFU 应用名称，默认 `tonechat`；也可用环境变量 `REALTIME_SFU_APP_NAME`。同名则复用，否则新建 |
 | `--turn-key-name <name>` | TURN Key 名称，默认 `<app-name>-turn` |
 | `--with-turn` | 同时配置 TURN Key（**默认行为**） |
 | `--no-turn` | 只配置 SFU，不创建/写入 TURN secrets |
@@ -80,7 +80,7 @@ node scripts/setup-sfu.mjs
 
 1. **创建 SFU App**
    - 打开 [Cloudflare Dashboard → Realtime → Serverless SFU](https://dash.cloudflare.com/?to=/:account/realtime/sfu)（路径：**Realtime → Serverless SFU**）。
-   - 点击创建应用，命名如 `edgechat`。
+   - 点击创建应用，命名如 `tonechat`。
    - 创建成功后页面会展示 **App ID**（即 `uid`）和 **App Secret**（`secret`）。**立即复制保存 App Secret**，关闭后无法再次查看（如丢失可用 `--rotate-secret` 或新建应用）。
 2. **（可选，推荐）创建 TURN Key**
    - 打开 [Cloudflare Dashboard → Realtime → TURN Server](https://dash.cloudflare.com/?to=/:account/realtime/turn)。

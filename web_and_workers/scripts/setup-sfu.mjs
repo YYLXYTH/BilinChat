@@ -15,7 +15,7 @@
  * 用法：
  *   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/setup-sfu.mjs
  * 可选参数：
- *   --app-name <name>   SFU 应用名称（默认 edgechat，也可用环境变量 REALTIME_SFU_APP_NAME）
+ *   --app-name <name>   SFU 应用名称（默认 tonechat，也可用环境变量 REALTIME_SFU_APP_NAME）
  *   --with-turn         同时配置 TURN Key（默认开启）
  *   --no-turn           不配置 TURN Key
  *   --skip-secrets      只创建/查询应用，不执行 wrangler secret put
@@ -36,7 +36,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(scriptDir, '..');
 const API = 'https://api.cloudflare.com/client/v4';
 const WORKER_NAME = 'cfchat';
-const APP_NAME_DEFAULT = 'edgechat';
+const APP_NAME_DEFAULT = 'tonechat';
 
 const args = process.argv.slice(2);
 const ensureMode = !args.includes('--no-ensure');

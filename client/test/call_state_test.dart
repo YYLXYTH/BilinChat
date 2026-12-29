@@ -1,10 +1,10 @@
 ﻿import 'dart:async';
 import 'dart:convert';
 
-import 'package:edgechat_client/src/core/api_client.dart';
-import 'package:edgechat_client/src/core/call_media.dart';
-import 'package:edgechat_client/src/core/models.dart';
-import 'package:edgechat_client/src/state/app_controller.dart';
+import 'package:tonechat_client/src/core/api_client.dart';
+import 'package:tonechat_client/src/core/call_media.dart';
+import 'package:tonechat_client/src/core/models.dart';
+import 'package:tonechat_client/src/state/app_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

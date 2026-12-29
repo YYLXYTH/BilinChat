@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
   <img src="ToneChat.png" alt="ToneChat 标志" />
 </div>
 
@@ -175,7 +175,7 @@ npm run deploy
 ## 项目结构
 
 ```text
-edgechat/
+tonechat/
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ api.js
@@ -214,7 +214,7 @@ edgechat/
 
 感谢所有为项目提供帮助的贡献者：
 
-[![贡献者](https://contrib.rocks/image?repo=gdz66601/Edgechat)](https://github.com/gdz66601/Edgechat/graphs/contributors)
+[![贡献者](https://contrib.rocks/image?repo=YYLXYTH/ToneChat)](https://github.com/YYLXYTH/ToneChat/graphs/contributors)
 
 ## 鸣谢
 

@@ -50,7 +50,7 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
   int get _userId => controller.session?.userId ?? 0;
 
   String get _recentKey =>
-      'edgechat.recentSearches.${_userId > 0 ? _userId : 'guest'}';
+      'tonechat.recentSearches.${_userId > 0 ? _userId : 'guest'}';
 
   String get _query => _searchCtrl.text.trim();
 
