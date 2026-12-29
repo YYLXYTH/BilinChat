@@ -52,9 +52,23 @@ class MainActivity : FlutterActivity() {
     private var methodChannel: MethodChannel? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var firstResumeHandled = false
+    private var initialDeepLink: String? = null
+
+    private fun toneChatDeepLink(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        if (uri.scheme == "tonechat") {
+            return uri.toString()
+        }
+        return null
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val link = toneChatDeepLink(intent)
+        if (link != null) {
+            initialDeepLink = link
+            intent.data = null
+        }
         methodChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "tonechat/platform"
@@ -68,6 +82,13 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val link = toneChatDeepLink(intent)
+        if (link != null) {
+            intent.data = null
+            mainHandler.postDelayed({
+                methodChannel?.invokeMethod("deepLink", link)
+            }, 150L)
+        }
         dispatchPendingNotificationTap(intent, delayMs = 150L)
     }
 
@@ -99,14 +120,11 @@ class MainActivity : FlutterActivity() {
             }, delayMs)
             return
         }
-        val uri = source.data
-        if (uri != null && uri.scheme == "tonechat") {
+        val link = toneChatDeepLink(source)
+        if (link != null) {
             source.data = null
             mainHandler.postDelayed({
-                methodChannel?.invokeMethod(
-                    "deepLink",
-                    mapOf("uri" to uri.toString())
-                )
+                methodChannel?.invokeMethod("deepLink", link)
             }, delayMs)
         }
     }
@@ -173,22 +191,19 @@ class MainActivity : FlutterActivity() {
                     )
                 }
                 "requestIgnoreBatteryOptimizations" -> {
-                    val direct = Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:$packageName")
-                    )
                     try {
-                        startActivity(direct)
+                        startActivity(
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        )
                     } catch (e: Exception) {
-                        try {
-                            startActivity(
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            )
-                        } catch (e2: Exception) {
-                            Log.w(TAG, "open battery settings failed: ${e2.message}")
-                        }
+                        Log.w(TAG, "open battery settings failed: ${e.message}")
                     }
                     result.success(null)
+                }
+                "getInitialLink" -> {
+                    val link = initialDeepLink
+                    initialDeepLink = null
+                    result.success(link)
                 }
                 "openNotificationSettings" -> {
                     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -655,12 +670,15 @@ class ToneChatForegroundService : Service() {
     }
 
     private fun startForegroundInternal(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= 34) {
             startForeground(
                 SERVICE_NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
             )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // remoteMessaging is only available/valid on API 34+.
+            startForeground(SERVICE_NOTIFICATION_ID, notification, 0)
         } else {
             startForeground(SERVICE_NOTIFICATION_ID, notification)
         }

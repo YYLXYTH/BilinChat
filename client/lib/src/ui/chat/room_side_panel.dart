@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1913,13 +1914,14 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                                     final dpr =
                                         MediaQuery.devicePixelRatioOf(context);
                                     final cellW = constraints.maxWidth;
-                                    return Image.network(
-                                      url,
-                                      cacheWidth: cellW.isFinite && cellW > 0
+                                    return CachedNetworkImage(
+                                      imageUrl: url,
+                                      memCacheWidth: cellW.isFinite && cellW > 0
                                           ? (cellW * dpr).round()
                                           : null,
+                                      fadeInDuration: Duration.zero,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Center(
+                                      errorWidget: (_, __, ___) => Center(
                                         child: Icon(
                                           Icons.image_outlined,
                                           size: 22,
@@ -3271,15 +3273,16 @@ class _FileRow extends StatelessWidget {
                 color: c.bgSurface2,
                 alignment: Alignment.center,
                 child: file.isImage && url.isNotEmpty
-                    ? Image.network(
-                        url,
+                    ? CachedNetworkImage(
+                        imageUrl: url,
                         width: 38,
                         height: 38,
-                        cacheWidth:
+                        memCacheWidth:
                             (38 * MediaQuery.devicePixelRatioOf(context))
                                 .round(),
+                        fadeInDuration: Duration.zero,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Icon(
+                        errorWidget: (_, __, ___) => Icon(
                           Icons.image_outlined,
                           size: 19,
                           color: c.textMuted,

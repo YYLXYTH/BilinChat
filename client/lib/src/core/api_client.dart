@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http_parser/http_parser.dart';
 
 import 'call_media.dart';
 import 'models.dart';
+import 'network_config.dart';
 
 bool _asBoolValue(dynamic v, [bool fallback = false]) {
   if (v is bool) return v;
@@ -118,7 +120,7 @@ class ApiClient implements CallSfuApi {
   ApiClient({required String baseUrl, String? token, http.Client? httpClient})
     : baseUrl = _stripTrailingSlash(baseUrl),
       token = token,
-      client = httpClient ?? http.Client();
+      client = httpClient ?? IOClient(createConfiguredHttpClient());
 
   String baseUrl;
   String? token;

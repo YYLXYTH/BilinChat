@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:io' show File, FileSystemEntity, FileSystemEntityType, Platform;
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/api_client.dart';
 import '../../core/models.dart';
@@ -61,7 +65,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   String _toastText = '';
   Timer? _toastTimer;
   bool _joining = false;
+  bool _dragOverlayVisible = false;
   String _roomKey = '';
+
+  bool get _supportsDesktopDrop =>
+      !kIsWeb && (Platform.isWindows || Platform.isLinux);
 
   AppController get _controller => widget.controller;
 
@@ -99,6 +107,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       _replyTarget = null;
       _errorText = '';
       _joining = false;
+      _dragOverlayVisible = false;
       _msgCtrl.clear();
       if (mounted) setState(() {});
       return;
@@ -272,6 +281,121 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     } catch (e) {
       if (mounted) _showToast('选择文件失败：${_errorTextOf(e)}');
     }
+  }
+
+  Future<void> _pickCamera() async {
+    final room = _controller.activeRoom;
+    if (room == null || !_canAttachTo(room)) return;
+    if (_controller.pendingAttachmentsForActiveRoom.hasUploading) {
+      _showToast('附件上传中…');
+      return;
+    }
+    try {
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+        maxWidth: 1920,
+      );
+      if (!mounted) return;
+      if (shot == null) {
+        _showToast('已取消拍照');
+        return;
+      }
+      await _handleXFiles(<XFile>[shot]);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      final detail = (e.message ?? '').trim();
+      _showToast('拍照失败：${detail.isNotEmpty ? detail : '无法使用相机'}');
+    } catch (e) {
+      if (!mounted) return;
+      _showToast('拍照失败：${_errorTextOf(e)}');
+    }
+  }
+
+  Future<void> _pickGallery() async {
+    final room = _controller.activeRoom;
+    if (room == null || !_canAttachTo(room)) return;
+    if (_controller.pendingAttachmentsForActiveRoom.hasUploading) {
+      _showToast('附件上传中…');
+      return;
+    }
+    try {
+      final images = await ImagePicker().pickMultiImage(
+        imageQuality: 85,
+        maxWidth: 1920,
+      );
+      if (!mounted) return;
+      if (images.isEmpty) {
+        _showToast('未选择图片');
+        return;
+      }
+      await _handleXFiles(images);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      final detail = (e.message ?? '').trim();
+      _showToast('选择图片失败：${detail.isNotEmpty ? detail : '无法访问相册'}');
+    } catch (e) {
+      if (!mounted) return;
+      _showToast('选择图片失败：${_errorTextOf(e)}');
+    }
+  }
+
+  /// 把 image_picker / 拖放返回的 XFile 转成现有附件管线期望的 PlatformFile。
+  /// 目录、缺失或无法读取的文件会被安全跳过并提示。
+  Future<void> _handleXFiles(List<XFile> files) async {
+    if (files.isEmpty) return;
+    final converted = <PlatformFile>[];
+    final problems = <String>[];
+    for (final file in files) {
+      final path = file.path;
+      final rawName = file.name.trim();
+      final displayName = rawName.isNotEmpty ? rawName : '附件';
+      if (path.isEmpty) {
+        problems.add('$displayName：无法读取文件路径');
+        continue;
+      }
+      try {
+        final type = FileSystemEntity.typeSync(path, followLinks: true);
+        // 静默忽略拖入的目录，不作为附件。
+        if (type == FileSystemEntityType.directory) continue;
+        if (type != FileSystemEntityType.file) {
+          continue;
+        }
+        final size = await File(path).length();
+        converted.add(
+          PlatformFile(name: displayName, path: path, size: size),
+        );
+      } catch (e) {
+        problems.add('$displayName：无法读取文件（${_errorTextOf(e)}）');
+      }
+    }
+    if (converted.isNotEmpty) {
+      await _handlePickedFiles(converted);
+    }
+    if (problems.isNotEmpty && mounted) {
+      _showToast(
+        problems.length == 1 ? problems.first : '${problems.length} 个文件无法读取',
+      );
+    }
+  }
+
+  Future<void> _handleDroppedFiles(DropDoneDetails details) async {
+    if (!mounted) return;
+    if (_dragOverlayVisible) {
+      setState(() => _dragOverlayVisible = false);
+    }
+    final room = _controller.activeRoom;
+    if (room == null) return;
+    if (!_canAttachTo(room)) {
+      _showToast('当前会话无法添加附件');
+      return;
+    }
+    if (_controller.pendingAttachmentsForActiveRoom.hasUploading) {
+      _showToast('附件上传中…');
+      return;
+    }
+    if (details.files.isEmpty) return;
+    await _handleXFiles(details.files);
   }
 
   /// 校验后把选中的文件加入待发送附件托盘并开始上传。
@@ -647,7 +771,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final canSend = _canSendToRoom(room);
     final roomKey = room.roomKey;
 
-    return Column(
+    final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ChatHeader(
@@ -688,6 +812,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           onSend: (selection) => unawaited(_send(selection)),
           onPickImage: () => unawaited(_pickImage()),
           onPickFile: () => unawaited(_pickFile()),
+          onPickCamera: () => unawaited(_pickCamera()),
+          onPickGallery: () => unawaited(_pickGallery()),
           onRemovePendingAttachment: (id) {
             if (controller.activeRoom?.roomKey != roomKey) return;
             controller.removePendingAttachment(id);
@@ -699,6 +825,75 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           onClearError: _clearError,
         ),
       ],
+    );
+    if (!_supportsDesktopDrop) return body;
+    return DropTarget(
+      key: ValueKey<String>('chat-drop-target-$roomKey'),
+      onDragEntered: (_) {
+        if (!mounted || _dragOverlayVisible) return;
+        if (!_canAttachTo(room)) return;
+        setState(() => _dragOverlayVisible = true);
+      },
+      onDragExited: (_) {
+        if (mounted && _dragOverlayVisible) {
+          setState(() => _dragOverlayVisible = false);
+        }
+      },
+      onDragDone: (details) => unawaited(_handleDroppedFiles(details)),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          body,
+          if (_dragOverlayVisible)
+            Positioned.fill(
+              child: IgnorePointer(child: _buildDropOverlay(c)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDropOverlay(FlatColors c) {
+    return Container(
+      color: c.accent.withValues(alpha: 0.12),
+      alignment: Alignment.center,
+      child: Container(
+        margin: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        decoration: BoxDecoration(
+          color: c.bgElevated.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: c.accent, width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: c.shadowFloat,
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.upload_file_rounded, size: 30, color: c.accent),
+            const SizedBox(height: 8),
+            Text(
+              '松开以发送文件',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+                color: c.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '文件会先加入待发送附件，点击发送后才会发出',
+              style: TextStyle(fontSize: 12, height: 1.35, color: c.textMuted),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

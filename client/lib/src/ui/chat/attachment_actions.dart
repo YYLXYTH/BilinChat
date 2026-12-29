@@ -86,7 +86,9 @@ Future<http.Response> _download(
 }
 
 /// Shows the native save dialog. Returns null when the user cancels; falls
-/// back to the temp directory only when the dialog itself is unavailable.
+/// back to the temp directory on desktop only when the dialog is unavailable.
+/// On Android the save picker is required: failures propagate so the caller
+/// reports an error instead of writing into an app-private temp path.
 Future<String?> _pickSavePath(String safeName) async {
   try {
     final target = await FilePicker.platform.saveFile(
@@ -97,6 +99,7 @@ Future<String?> _pickSavePath(String safeName) async {
     if (target == null || target.trim().isEmpty) return null;
     return target;
   } catch (_) {
+    if (Platform.isAndroid) rethrow;
     final dir = Directory('${Directory.systemTemp.path}/tonechat_saved');
     if (!await dir.exists()) await dir.create(recursive: true);
     return '${dir.path}/${DateTime.now().millisecondsSinceEpoch}_$safeName';

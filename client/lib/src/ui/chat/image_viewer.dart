@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/models.dart';
 import '../../state/app_controller.dart';
@@ -433,6 +435,63 @@ class _ImageViewerState extends State<ImageViewer> {
     _toast('图片链接已复制');
   }
 
+  Future<void> _shareImage() async {
+    final url = attachmentUrl(widget.controller, _item.attachment);
+    if (url.isEmpty) {
+      _toast('图片链接为空');
+      return;
+    }
+    try {
+      await Share.share(url);
+    } catch (_) {
+      // Share sheet unavailable or dismissed; fail silently.
+    }
+  }
+
+  Future<void> _showContextMenu(Offset globalPosition) async {
+    final overlay = Overlay.of(context).context.findRenderObject();
+    if (overlay is! RenderBox) return;
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(globalPosition, globalPosition),
+        Offset.zero & overlay.size,
+      ),
+      color: const Color(0xFF25272C),
+      surfaceTintColor: Colors.transparent,
+      elevation: 12,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      items: <PopupMenuEntry<String>>[
+        _menuItem('copy', Icons.link_rounded, '复制图片链接'),
+        _menuItem('share', Icons.share_rounded, '分享'),
+        _menuItem('save', Icons.save_alt_rounded, '另存为'),
+        _menuItem('open', Icons.open_in_new_rounded, '使用系统图片查看器打开'),
+        _menuItem('forward', Icons.shortcut_rounded, '转发'),
+      ],
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'copy':
+        await _copyLink();
+        break;
+      case 'share':
+        await _shareImage();
+        break;
+      case 'save':
+        await _saveAs();
+        break;
+      case 'open':
+        await _openExternally();
+        break;
+      case 'forward':
+        _forward();
+        break;
+    }
+  }
+
   void _forward() {
     final message = _item.message;
     Navigator.of(context).maybePop();
@@ -648,6 +707,9 @@ class _ImageViewerState extends State<ImageViewer> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onDoubleTap: _toggleZoom,
+      onSecondaryTapDown: (d) => unawaited(
+        _showContextMenu(d.globalPosition),
+      ),
       onScaleStart: _onScaleStart,
       onScaleUpdate: _onScaleUpdate,
       child: Listener(
@@ -735,6 +797,11 @@ class _ImageViewerState extends State<ImageViewer> {
             tooltip: '另存为',
             onTap: () => _saveAs(),
           ),
+          _ViewerToolButton(
+            icon: Icons.share_rounded,
+            tooltip: '分享',
+            onTap: () => _shareImage(),
+          ),
           _buildMoreMenu(),
         ],
       ),
@@ -768,6 +835,9 @@ class _ImageViewerState extends State<ImageViewer> {
           case 'copy':
             _copyLink();
             break;
+          case 'share':
+            _shareImage();
+            break;
           case 'forward':
             _forward();
             break;
@@ -779,6 +849,7 @@ class _ImageViewerState extends State<ImageViewer> {
       itemBuilder: (ctx) => <PopupMenuEntry<String>>[
         _menuItem('open', Icons.open_in_new_rounded, '使用系统图片查看器打开'),
         _menuItem('copy', Icons.link_rounded, '复制图片链接'),
+        _menuItem('share', Icons.share_rounded, '分享'),
         _menuItem('forward', Icons.shortcut_rounded, '转发'),
         _menuItem('save', Icons.save_alt_rounded, '另存为'),
       ],

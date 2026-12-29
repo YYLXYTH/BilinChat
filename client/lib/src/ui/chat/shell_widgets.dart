@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
@@ -586,14 +587,14 @@ class ShellBrandMark extends StatelessWidget {
     if (url.isEmpty || shellIsSvgUrl(url)) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        url,
+      child: CachedNetworkImage(
+        imageUrl: url,
         width: size,
         height: size,
-        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+        memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+        fadeInDuration: Duration.zero,
         fit: BoxFit.cover,
-        semanticLabel: fallbackName,
-        errorBuilder: (_, __, ___) => fallback,
+        errorWidget: (_, __, ___) => fallback,
       ),
     );
   }

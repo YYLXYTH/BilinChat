@@ -2,8 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'src/core/deep_link_service.dart';
+import 'src/core/models.dart';
 import 'src/platform/platform_bridge.dart';
 import 'src/state/app_controller.dart';
 import 'src/ui/admin_page.dart';
@@ -19,6 +23,18 @@ final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  if (Platform.isAndroid) {
+    // Draw behind transparent status/navigation bars (edge-to-edge).
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+      ),
+    );
+  }
+
   // Windows notification popup: a lightweight, separate Flutter window that is
   // hidden from the taskbar (WS_EX_TOOLWINDOW). It renders one notification
   // card, auto-closes, and asks the main process to open the room on click.
@@ -31,6 +47,16 @@ Future<void> main(List<String> args) async {
   final startHidden =
       args.contains('--autostart') || args.contains('--minimized');
 
+  // Windows/Linux protocol launches (and forwarded links) pass the URL as a
+  // command-line argument.
+  String? initialLinkArg;
+  for (final arg in args) {
+    if (looksLikeDeepLink(arg)) {
+      initialLinkArg = arg;
+      break;
+    }
+  }
+
   // Start rendering immediately so the first frame is never blocked by
   // platform channel or storage initialization. The controller starts in its
   // uninitialized state and the app shows a splash until [init] completes.
@@ -38,7 +64,11 @@ Future<void> main(List<String> args) async {
   runApp(ToneChatApp(controller: controller, startHidden: startHidden));
 
   try {
-    await _initializeApp(controller, startHidden: startHidden);
+    await _initializeApp(
+      controller,
+      startHidden: startHidden,
+      initialLink: initialLinkArg,
+    );
   } catch (e, st) {
     debugPrint('ToneChat initialization failed: $e\n$st');
   }
@@ -47,25 +77,13 @@ Future<void> main(List<String> args) async {
 Future<void> _initializeApp(
   AppController controller, {
   required bool startHidden,
+  String? initialLink,
 }) async {
   final isDesktop = Platform.isWindows || Platform.isLinux;
 
   if (isDesktop) {
     try {
-      await windowManager.ensureInitialized();
-      const windowOptions = WindowOptions(
-        size: Size(1280, 800),
-        minimumSize: Size(960, 640),
-        center: true,
-        title: 'ToneChat',
-        titleBarStyle: TitleBarStyle.normal,
-      );
-      await windowManager.waitUntilReadyToShow(windowOptions, () async {
-        if (!startHidden) {
-          await windowManager.show();
-          await windowManager.focus();
-        }
-      });
+      await _initDesktopWindow(startHidden: startHidden);
     } catch (e, st) {
       debugPrint('ToneChat window initialization failed: $e\n$st');
     }
@@ -73,6 +91,111 @@ Future<void> _initializeApp(
 
   AppController? appController = controller;
   var trayMuted = false;
+  DeepLinkTarget? pendingDeepLink;
+  var handlingDeepLink = false;
+  var deepLinkLoginPushed = false;
+
+  Future<void> applyDeepLink(DeepLinkTarget target) async {
+    final c = appController;
+    if (c == null || target.isUnknown) return;
+    if (target.kind == DeepLinkKind.register) {
+      final token = target.token?.trim() ?? '';
+      if (token.isEmpty) return;
+      if (c.session != null) return;
+      final server = c.serverUrl?.trim() ?? '';
+      if (server.isEmpty) {
+        pendingDeepLink = target;
+        return;
+      }
+      pendingDeepLink = null;
+      final existing = c.inviteInfo;
+      if (existing == null || '${existing['token'] ?? ''}' != token) {
+        // Populate synchronously so a freshly built LoginPage opens the invite
+        // tab with the token prefilled, then validate against the server.
+        c.inviteInfo = <String, dynamic>{'token': token};
+      }
+      unawaited(PlatformBridge.instance.showMainWindow());
+      try {
+        await c.checkInvite(token);
+      } catch (_) {}
+      if (c.session != null) return;
+      final nav = appNavigatorKey.currentState;
+      if (nav != null) {
+        nav.popUntil((route) => route.isFirst);
+        deepLinkLoginPushed = true;
+        try {
+          nav.push(MaterialPageRoute(
+            builder: (_) => LoginPage(controller: c),
+          ));
+        } catch (_) {
+          deepLinkLoginPushed = false;
+        }
+      }
+      return;
+    }
+    if (target.kind == DeepLinkKind.room) {
+      final roomId = target.roomId;
+      if (roomId == null || roomId <= 0) return;
+      if (c.session == null) {
+        pendingDeepLink = target;
+        return;
+      }
+      pendingDeepLink = null;
+      unawaited(PlatformBridge.instance.showMainWindow());
+      appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      try {
+        // Empty kind lets consumeNotificationTarget match any room kind.
+        await c.consumeNotificationTarget(roomId, '');
+        final msgId = target.messageId;
+        if (msgId != null && msgId > 0) {
+          Room? room;
+          for (final r in c.rooms) {
+            if (r.id == roomId) {
+              room = r;
+              break;
+            }
+          }
+          if (room != null) {
+            await c.jumpToMessage(room, msgId);
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> handleDeepLinkRaw(String? raw) async {
+    final target = parseDeepLink(raw);
+    if (target.isUnknown) return;
+    if (handlingDeepLink) {
+      pendingDeepLink = target;
+      return;
+    }
+    handlingDeepLink = true;
+    try {
+      await applyDeepLink(target);
+    } catch (_) {
+    } finally {
+      handlingDeepLink = false;
+    }
+  }
+
+  void resumePendingDeepLink() {
+    final pending = pendingDeepLink;
+    if (pending == null || handlingDeepLink) return;
+    final c = appController;
+    if (c == null) return;
+    if (pending.isRoom && c.session != null) {
+      if (deepLinkLoginPushed) {
+        deepLinkLoginPushed = false;
+        appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      }
+      unawaited(handleDeepLinkRaw(pending.raw ?? ''));
+    } else if (pending.isRegister &&
+        c.session == null &&
+        (c.serverUrl?.trim().isNotEmpty ?? false)) {
+      unawaited(handleDeepLinkRaw(pending.raw ?? ''));
+    }
+  }
 
   Future<void> consumePendingPopupTarget() async {
     final target = await PlatformBridge.instance.consumePopupTarget();
@@ -161,6 +284,12 @@ Future<void> _initializeApp(
           appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
           appController?.consumeNotificationTarget(roomId, kind);
           break;
+        case 'deepLink':
+          final raw = data?['uri'] ?? data?['url'] ?? data?['link'];
+          if (raw is String) {
+            unawaited(handleDeepLinkRaw(raw));
+          }
+          break;
       }
     });
 
@@ -181,7 +310,163 @@ Future<void> _initializeApp(
   controller.addListener(() {
     unawaited(
         PlatformBridge.instance.setCloseToTray(controller.minimizeOnClose));
+    final c = appController;
+    if (c == null) return;
+    if (c.session != null && deepLinkLoginPushed) {
+      deepLinkLoginPushed = false;
+      appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+    }
+    resumePendingDeepLink();
   });
+
+  String? bootLink = initialLink;
+  try {
+    final nativeLink = await PlatformBridge.instance.getInitialLink();
+    if ((bootLink == null || bootLink.isEmpty) &&
+        nativeLink != null &&
+        nativeLink.isNotEmpty) {
+      bootLink = nativeLink;
+    }
+  } catch (_) {}
+  if (bootLink != null && bootLink.isNotEmpty) {
+    unawaited(handleDeepLinkRaw(bootLink));
+  }
+}
+
+const double _kWinMinWidth = 960;
+const double _kWinMinHeight = 640;
+
+Future<void> _initDesktopWindow({required bool startHidden}) async {
+  await windowManager.ensureInitialized();
+
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+  } catch (_) {
+    prefs = null;
+  }
+
+  Rect? savedBounds;
+  var savedMaximized = false;
+  if (prefs != null) {
+    try {
+      savedMaximized = prefs.getBool('tonechat.win.maximized') ?? false;
+      double? readNum(String key) {
+        final v = prefs!.get(key);
+        return v is num ? v.toDouble() : null;
+      }
+
+      final x = readNum('tonechat.win.x');
+      final y = readNum('tonechat.win.y');
+      final w = readNum('tonechat.win.w');
+      final h = readNum('tonechat.win.h');
+      if (x != null &&
+          y != null &&
+          w != null &&
+          h != null &&
+          x.isFinite &&
+          y.isFinite &&
+          w.isFinite &&
+          h.isFinite &&
+          w >= _kWinMinWidth &&
+          h >= _kWinMinHeight) {
+        savedBounds = Rect.fromLTWH(x, y, w, h);
+      }
+    } catch (_) {
+      savedBounds = null;
+    }
+  }
+
+  // When the saved state was maximized, restore at the default size and
+  // maximize after showing so the window never opens as a giant "normal"
+  // window (and stays hidden when started hidden).
+  final restoreBounds = savedMaximized ? null : savedBounds;
+  final windowOptions = WindowOptions(
+    size: restoreBounds?.size ?? const Size(1280, 800),
+    minimumSize: const Size(_kWinMinWidth, _kWinMinHeight),
+    center: restoreBounds == null,
+    title: 'ToneChat',
+    titleBarStyle: TitleBarStyle.normal,
+  );
+  await windowManager.waitUntilReadyToShow(windowOptions, () async {
+    if (restoreBounds != null) {
+      try {
+        await windowManager.setBounds(restoreBounds);
+      } catch (_) {}
+    }
+    if (!startHidden) {
+      await windowManager.show();
+      if (savedMaximized) {
+        try {
+          await windowManager.maximize();
+        } catch (_) {}
+      }
+      await windowManager.focus();
+    }
+  });
+
+  final keeper = _WindowGeometryKeeper(prefs);
+  windowManager.addListener(keeper);
+}
+
+class _WindowGeometryKeeper with WindowListener {
+  _WindowGeometryKeeper(this.prefs);
+
+  final SharedPreferences? prefs;
+  Timer? _saveTimer;
+
+  void _scheduleSave() {
+    if (prefs == null) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 400), _save);
+  }
+
+  Future<void> _save() async {
+    final p = prefs;
+    if (p == null) return;
+    try {
+      if (await windowManager.isMinimized()) return;
+      final maximized = await windowManager.isMaximized();
+      await p.setBool('tonechat.win.maximized', maximized);
+      if (!maximized) {
+        final b = await windowManager.getBounds();
+        if (b.left.isFinite &&
+            b.top.isFinite &&
+            b.width.isFinite &&
+            b.height.isFinite &&
+            b.width >= _kWinMinWidth &&
+            b.height >= _kWinMinHeight) {
+          await p.setDouble('tonechat.win.x', b.left);
+          await p.setDouble('tonechat.win.y', b.top);
+          await p.setDouble('tonechat.win.w', b.width);
+          await p.setDouble('tonechat.win.h', b.height);
+        }
+      }
+    } catch (_) {}
+  }
+
+  void dispose() {
+    _saveTimer?.cancel();
+    windowManager.removeListener(this);
+  }
+
+  @override
+  void onWindowResize() => _scheduleSave();
+
+  @override
+  void onWindowMove() => _scheduleSave();
+
+  @override
+  void onWindowMaximize() => _scheduleSave();
+
+  @override
+  void onWindowUnmaximize() => _scheduleSave();
+
+  @override
+  void onWindowRestore() => _scheduleSave();
+
+  @override
+  void onWindowMinimize() => _scheduleSave();
 }
 
 class ToneChatApp extends StatefulWidget {

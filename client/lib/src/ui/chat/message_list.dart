@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/api_client.dart';
 import '../../core/models.dart';
@@ -498,6 +501,8 @@ class _MessageListState extends State<MessageList> {
     final c = FlatColors.of(context);
     final hasText = m.content.trim().isNotEmpty;
     final att = m.attachment;
+    final canShare = hasText ||
+        (att != null && _attachmentUrl(_c, att).isNotEmpty);
     final canForward = m.id > 0 && m.status == MessageSendStatus.sent;
     final selfId = _c.session?.userId ?? -1;
     final isOwn = m.sender.id == selfId;
@@ -532,6 +537,13 @@ class _MessageListState extends State<MessageList> {
           '复制',
           enabled: hasText,
         ),
+        _menuItem(
+          c,
+          _MsgMenuAction.share,
+          Icons.share_rounded,
+          '分享',
+          enabled: canShare,
+        ),
         if (att != null)
           _menuItem(c, _MsgMenuAction.saveAs, Icons.save_alt_rounded, '另存为'),
         _menuItem(
@@ -559,6 +571,9 @@ class _MessageListState extends State<MessageList> {
         await Clipboard.setData(ClipboardData(text: m.content));
         if (mounted) widget.onToast?.call('已复制');
         break;
+      case _MsgMenuAction.share:
+        await _shareMessage(m);
+        break;
       case _MsgMenuAction.saveAs:
         if (att != null) await _openFile(att);
         break;
@@ -574,6 +589,26 @@ class _MessageListState extends State<MessageList> {
       case _MsgMenuAction.select:
         _enterSelection(m);
         break;
+    }
+  }
+
+  Future<void> _shareMessage(Message m) async {
+    final parts = <String>[];
+    final text = m.content.trim();
+    if (text.isNotEmpty) parts.add(text);
+    final att = m.attachment;
+    if (att != null) {
+      final url = _attachmentUrl(_c, att);
+      if (url.isNotEmpty) parts.add(url);
+    }
+    if (parts.isEmpty) {
+      widget.onToast?.call('没有可分享的内容');
+      return;
+    }
+    try {
+      await Share.share(parts.join('\n'));
+    } catch (_) {
+      // Share sheet unavailable or dismissed; fail silently.
     }
   }
 
@@ -987,7 +1022,7 @@ class _MessageListState extends State<MessageList> {
   }
 }
 
-enum _MsgMenuAction { copy, saveAs, forward, quote, recall, select }
+enum _MsgMenuAction { copy, share, saveAs, forward, quote, recall, select }
 
 // ---------------------------------------------------------------------------
 // Data
@@ -1702,7 +1737,12 @@ class _MessageRowViewState extends State<_MessageRowView> {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onSecondaryTapDown: (d) => widget.onContextMenu(d.globalPosition),
-        onLongPressStart: (d) => widget.onContextMenu(d.globalPosition),
+        onLongPressStart: (d) {
+          if (defaultTargetPlatform == TargetPlatform.android) {
+            unawaited(HapticFeedback.mediumImpact());
+          }
+          widget.onContextMenu(d.globalPosition);
+        },
         onTap: widget.selectionMode ? widget.onToggleSelect : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),

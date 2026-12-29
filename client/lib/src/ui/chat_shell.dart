@@ -466,7 +466,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
                 final room = controller.activeRoom;
                 final isAdmin = controller.session?.isAdmin == true;
                 final showRail = width >= 1100;
-                final sidebarWidth = width >= 1100 ? 280.0 : 240.0;
+                // Wide: rail (208) + sidebar + chat. Medium: sidebar + chat.
+                final sidebarWidth = showRail ? 268.0 : 256.0;
                 final docked = width >= 1280;
                 final overlayOpen =
                     _sidePanelOpen && room != null && !docked;
@@ -526,7 +527,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
                 final Widget sidebar = SizedBox(
                   width: sidebarWidth,
-                  child: _buildSidebar(context, width < 1024),
+                  // Without the rail (< 1100), the sidebar header exposes the
+                  // overflow menu so settings / admin / logout stay reachable.
+                  child: _buildSidebar(context, !showRail),
                 );
 
                 return Stack(

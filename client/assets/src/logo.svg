@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1280" role="img" aria-labelledby="title">
+  <title id="title">ToneChat</title>
+  <rect width="1280" height="1280" fill="#07C160"/>
+  <g fill="none" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="31" stroke-linecap="round">
+    <path d="M 912 193 A 286 286 0 0 1 1156.2 495"/>
+    <path d="M 950.1 234.3 A 251.5 251.5 0 0 1 1108.3 495"/>
+    <path d="M 878.1 274.2 A 153 153 0 0 1 1036 411.4"/>
+  </g>
+  <g fill="#FFFFFF" fill-opacity="0.42">
+    <ellipse cx="824" cy="592" rx="268" ry="297"/>
+    <path d="M 975 838 C 992 880 998 930 1012 980 C 975 962 925 918 878 886 Z"/>
+  </g>
+  <g fill="#FFFFFF">
+    <ellipse cx="496" cy="677" rx="377" ry="329"/>
+    <path d="M 252 928 C 232 962 186 1030 206 1053 C 250 1040 315 1010 385 992 Z"/>
+  </g>
+  <rect x="239.5" y="615" width="27" height="161" rx="13.5" fill="#9CE6BF"/>
+  <rect x="325.5" y="574" width="27" height="263" rx="13.5" fill="#9CE6BF"/>
+  <rect x="414.5" y="528" width="27" height="355" rx="13.5" fill="#9CE6BF"/>
+  <rect x="501.5" y="505" width="27" height="399" rx="13.5" fill="#9CE6BF"/>
+  <rect x="568.5" y="613" width="27" height="140" rx="13.5" fill="#9CE6BF"/>
+  <rect x="656.5" y="560" width="27" height="240" rx="13.5" fill="#9CE6BF"/>
+  <rect x="752.5" y="612" width="27" height="123" rx="13.5" fill="#9CE6BF"/>
+  <circle cx="670" cy="819" r="11" fill="#9CE6BF"/>
+</svg>

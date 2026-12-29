@@ -1004,6 +1004,89 @@ void DestroyAllPopups() {
 }
 
 // ---------------------------------------------------------------------------
+// Registry protocol handler & title bar dark mode
+// ---------------------------------------------------------------------------
+
+// Registers the "tonechat://" URL protocol under HKCU for the current user.
+// Failures are best-effort and silently ignored.
+void RegisterCustomProtocol() {
+  wchar_t exe[MAX_PATH * 2] = {};
+  const DWORD len = GetModuleFileNameW(nullptr, exe, MAX_PATH * 2);
+  if (len == 0 || len >= MAX_PATH * 2) {
+    return;
+  }
+
+  HKEY key = nullptr;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Classes\\tonechat", 0,
+                      nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) !=
+      ERROR_SUCCESS) {
+    return;
+  }
+  const wchar_t* description = L"URL:ToneChat Protocol";
+  RegSetValueExW(key, nullptr, 0, REG_SZ,
+                 reinterpret_cast<const BYTE*>(description),
+                 static_cast<DWORD>((wcslen(description) + 1) * sizeof(wchar_t)));
+  RegCloseKey(key);
+
+  HKEY cmd_key = nullptr;
+  if (RegCreateKeyExW(
+          HKEY_CURRENT_USER,
+          L"Software\\Classes\\tonechat\\shell\\open\\command", 0, nullptr, 0,
+          KEY_SET_VALUE, nullptr, &cmd_key, nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  std::wstring command = L"\"";
+  command.append(exe, len);
+  command += L"\" \"%1\"";
+  RegSetValueExW(cmd_key, nullptr, 0, REG_SZ,
+                 reinterpret_cast<const BYTE*>(command.c_str()),
+                 static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+  RegCloseKey(cmd_key);
+}
+
+bool SystemUsesDarkTheme() {
+  HKEY key = nullptr;
+  if (RegOpenKeyExW(
+          HKEY_CURRENT_USER,
+          L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          0, KEY_READ, &key) != ERROR_SUCCESS) {
+    return false;
+  }
+  DWORD value = 1;
+  DWORD size = sizeof(value);
+  DWORD type = 0;
+  const LONG status = RegQueryValueExW(
+      key, L"AppsUseLightTheme", nullptr, &type,
+      reinterpret_cast<LPBYTE>(&value), &size);
+  RegCloseKey(key);
+  if (status != ERROR_SUCCESS || type != REG_DWORD) {
+    return false;
+  }
+  return value == 0;
+}
+
+// Applies the system light/dark preference to the native title bar. dwmapi is
+// loaded dynamically so no extra link library is required (MSVC and MinGW).
+void ApplyTitleBarTheme(HWND hwnd) {
+  if (!hwnd) {
+    return;
+  }
+  HMODULE dwmapi = LoadLibraryW(L"dwmapi.dll");
+  if (!dwmapi) {
+    return;
+  }
+  using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+  auto set_attribute = reinterpret_cast<DwmSetWindowAttributeFn>(
+      GetProcAddress(dwmapi, "DwmSetWindowAttribute"));
+  if (set_attribute) {
+    BOOL use_dark = SystemUsesDarkTheme() ? TRUE : FALSE;
+    set_attribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &use_dark,
+                  sizeof(use_dark));
+  }
+  FreeLibrary(dwmapi);
+}
+
+// ---------------------------------------------------------------------------
 // Registry autostart
 // ---------------------------------------------------------------------------
 
@@ -1361,6 +1444,8 @@ void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger) 
     // Notification popup process: no tray icon, no custom notification drawing.
     return;
   }
+  RegisterCustomProtocol();
+  ApplyTitleBarTheme(main_hwnd);
   if (!g_base_icon) {
     g_base_icon = static_cast<HICON>(
         LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON),

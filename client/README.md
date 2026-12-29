@@ -212,8 +212,9 @@ flutter build appbundle --release
 - **core library desugaring**：`android/app/build.gradle.kts` 已开启 `isCoreLibraryDesugaringEnabled = true` 并添加 `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")`，`flutter_local_notifications` 必需。
 - **插件 compileSdk 统一**：`file_picker` 等 pub 包硬编码 `compileSdk 34/35`，而 `flutter_plugin_android_lifecycle` 要求 36；`android/build.gradle.kts` 已对所有插件子模块统一设置 `compileSdk = 36`。
 - **跳过 `cnativeapi`**：`pubspec.yaml` 的 `hooks.user_defines.cnativeapi.skip_platforms` 已包含 `android`。`cnativeapi` 是 `tray_manager` 的原生依赖，而 `tray_manager` 只支持 Windows/Linux/macOS；不跳过会为 Android 编译整套 C++ 原生库并长时间卡在 `compileFlutterBuildDebug`。
-- **签名**：`android/app/build.gradle.kts` 的 release 目前使用 `signingConfigs.getByName("debug")`（debug 签名），可直接安装测试；正式分发前需替换为自己的 keystore。
-- **明文 HTTP**：Manifest 默认未开启 cleartext，连接 `http://` 服务器需配置 `android:usesCleartextTraffic="true"` 或改用 HTTPS。
+- **签名**：在 `android/key.properties` 配置 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`（见 `key.properties.example`，勿提交真实密钥）后 release 自动使用正式 keystore；未配置时仍回退 debug 签名以便本地测试，CI 正式发布应提供 secrets。
+- **明文 HTTP**：`res/xml/network_security_config.xml` 允许明文（与旧版 `usesCleartextTraffic="true"` 一致），以兼容自建服务器的局域网 `http://192.168.x.x` / `ws://` 部署；如服务器支持 HTTPS 建议优先使用 HTTPS。
+- **深链**：Manifest 声明 `tonechat://register/<token>` 与 `tonechat://room/<id>`（可带 `?msg=<id>`）；Windows 首次启动写入 `HKCU\Software\Classes\tonechat`；Linux 安装包附带 `data/com.tonechat.tonechat.desktop`（`x-scheme-handler/tonechat`）。
 
 ### Linux x64
 
@@ -242,23 +243,24 @@ flutter build linux --release
 
 ## 权限与隐私说明
 
-- Token 使用 `flutter_secure_storage` 写入系统安全存储（Windows DPAPI / 凭据管理器、Linux libsecret、Android Keystore/EncryptedSharedPreferences），读取失败时回退 SharedPreferences 兜底以保证可运行。代码不打印 token 或密码。
-- 设置、主题、`deviceId`（UUID v4 持久化，切服保留）、`syncCursor`、`lastSyncTime`、bootstrap ETag 与各会话最近 ≤300 条消息缓存存于 SharedPreferences，并按服务器地址隔离键名。
+- Token 使用 `flutter_secure_storage` 写入系统安全存储（Windows DPAPI / 凭据管理器、Linux libsecret、Android Keystore/EncryptedSharedPreferences）；安全存储不可用时仅在内存中保留会话，不再回落到 SharedPreferences 明文，并在启动时清理遗留的 `tonechat.token` 键。代码不打印 token 或密码。
+- 设置、主题、`deviceId`（UUID v4 持久化，切服保留）存于 SharedPreferences；消息缓存与 `syncCursor`、`lastSyncTime`、bootstrap ETag 存于按「服务器地址 + 账号」隔离的 SQLite 数据库（Android 系统 SQLite `sqflite`，Windows/Linux `sqflite_common_ffi` + `sqlite3_flutter_libs`），每会话最多保留 5000 条，旧版 SharedPreferences 消息在首次访问时自动迁移并清理。
 - 桌面托盘关闭行为：「关闭窗口时最小化到托盘」默认开启，点击窗口关闭仅隐藏窗口并保持收件箱 WS 连接，只有托盘菜单「退出」才真正清理托盘图标、断开连接并退出进程。首次最小化到托盘提示可在 UI 或系统通知中给出。
 
 ## Android 保活方案与厂商限制
 
 采用 **用户主动开启的前台服务 + 后台收件箱 WebSocket + 本地通知 + 系统省电白名单引导**（无任何 ntfy/UnifiedPush/FCM 离线推送）：
 
-1. **前台服务**：`ToneChatForegroundService` 常驻低重要性通知「ToneChat 正在保持连接」，点击回应用；`START_STICKY`、`stopWithTask=false`，声明 `foregroundServiceType="dataSync"`。用户可在设置页「后台常驻连接」随时关闭。
+1. **前台服务**：`ToneChatForegroundService` 常驻低重要性通知「ToneChat 正在保持连接」，点击回应用；`START_STICKY`、`stopWithTask=false`，声明 `foregroundServiceType="remoteMessaging"`（Android 14+ 使用 `FOREGROUND_SERVICE_REMOTE_MESSAGING` 权限，规避 Android 15 `dataSync` 6 小时累计限制）。用户可在设置页「后台常驻连接」随时关闭。
 2. **后台连接**：Service 内用原生 Kotlin `java.net.Socket`/`SSLSocket` 自实现最小 RFC6455 WebSocket 客户端（无额外 Gradle 依赖、不依赖插件 isolate，强制 HTTPS 主机名校验，携带 `Authorization: Bearer <token>` 与 `deviceId`）连接 `/api/ws/inbox`（25s 心跳、1s→30s 指数退避加抖动重连、`ConnectivityManager.NetworkCallback` 网络恢复立即重连）。Activity 前台存活时 Service 跳过本地通知避免与 Dart 重复弹窗；Activity 从最近任务划掉或销毁后，Service 继续收消息并直接发本地高重要性通知（读取本地偏好尊重通知总开关与按会话静音、消息 ID 去重）。点击通知带 `roomId`/`kind` 回传 Dart 跳转会话。
-3. **开机恢复**：`BootReceiver` 接收 `BOOT_COMPLETED`，仅当用户开启「开机自启」（保存在应用私有 `tonechat_native` SharedPreferences 的 `auto_start`）时 `try { startForegroundService(...) } catch {}`，不弹界面；失败静默不崩溃。注意 **Android 15+ 限制开机后直接启动 `dataSync` 类型前台服务**，部分设备开机自启需在用户解锁/放宽电池限制或允许自启动后生效。
-4. **保活引导页（设置 → 后台常驻与保活引导）**：显示后台常驻开关与服务运行状态、通知权限请求与系统通知设置跳转、电池优化白名单状态与「忽略电池优化」确认页跳转（`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，不静默申请）、小米/华为荣耀/OPPO/vivo/三星自启动跳转尝试与中文分步指引。
-5. **声明权限**：`INTERNET`、`ACCESS_NETWORK_STATE`、`POST_NOTIFICATIONS`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`RECEIVE_BOOT_COMPLETED`、`WAKE_LOCK`、`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`。
+3. **开机恢复**：`BootReceiver` 接收 `BOOT_COMPLETED`，仅当用户开启「开机自启」（保存在应用私有 `tonechat_native` SharedPreferences 的 `auto_start`）时 `try { startForegroundService(...) } catch {}`，不弹界面；失败静默不崩溃。部分厂商 ROM 会限制开机自启，需在用户解锁/放宽电池限制或允许自启动后生效。
+4. **保活引导页（设置 → 后台常驻与保活引导）**：显示后台常驻开关与服务运行状态、通知权限请求与系统通知设置跳转、电池优化白名单状态与系统「电池优化」列表页跳转（`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`，不再直接请求 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，降低应用商店审核风险）、小米/华为荣耀/OPPO/vivo/三星自启动跳转尝试与中文分步指引。
+5. **声明权限**：`INTERNET`、`ACCESS_NETWORK_STATE`、`POST_NOTIFICATIONS`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_REMOTE_MESSAGING`、`RECEIVE_BOOT_COMPLETED`、`WAKE_LOCK`。
+- **备份**：`allowBackup="false"` 且 `fullBackupContent="false"`，`BootReceiver` 不再导出（`exported="false"`）。
 
 **Android 系统/厂商限制**：
 
-- targetSdk ≥ 34/35 后 `dataSync` 前台服务受系统累计运行时长限制（如 6 小时/24 小时窗口限制），超时系统回调 `Service.onTimeout` 时服务优雅 `stopSelf()` 并发本地通知提示用户点击重新连接。
+- 服务已从 `dataSync` 迁移为 `remoteMessaging`，不受 Android 15 `dataSync` 6 小时累计时长限制；`onTimeout` 仍保留作为极端情况的兜底处理。
 - Android 12+ 对后台启动前台服务有限制，`BOOT_COMPLETED` 部分机型（尤其国产 ROM）仍需用户在系统「自启动管理」中手动允许后才会放行。
 - 小米/华为/OPPO/vivo 等深度定制系统若用户在多任务界面「强力清理」或系统深度休眠强制停止应用，任何非推送方案都无法保证 100% 拉起，需要用户重新打开应用或依赖下次开机恢复。
 

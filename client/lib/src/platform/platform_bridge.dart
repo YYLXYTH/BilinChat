@@ -21,6 +21,7 @@ class PlatformBridge {
   /// - 'trayOpen', 'trayToggle', 'traySettings', 'trayQuit', 'trayToggleMute'
   /// - 'notificationTap' (data: {roomId: int, kind: String})
   /// - 'popupTap' (data: {roomId: int, kind: String})
+  /// - 'deepLink' (data: {uri: String})
   /// - 'windowCloseToTray'
   void Function(String action, Map<String, dynamic>? data)? onEvent;
 
@@ -40,9 +41,15 @@ class PlatformBridge {
     _isWindows = Platform.isWindows;
     _isLinux = Platform.isLinux;
     _channel.setMethodCallHandler((call) async {
-      final args = call.arguments is Map
-          ? Map<String, dynamic>.from(call.arguments as Map)
-          : <String, dynamic>{};
+      final raw = call.arguments;
+      final Map<String, dynamic> args;
+      if (raw is Map) {
+        args = Map<String, dynamic>.from(raw);
+      } else if (raw is String) {
+        args = <String, dynamic>{'uri': raw};
+      } else {
+        args = <String, dynamic>{};
+      }
       this.onEvent?.call(call.method, args);
     });
 
@@ -290,6 +297,17 @@ class PlatformBridge {
     try {
       await _channel.invokeMethod('playSound');
     } catch (_) {}
+  }
+
+  /// Reads (and clears) a deep link that launched the app (Android cold start,
+  /// or desktop protocol launch when forwarded natively). Returns null when
+  /// there is no pending link or the platform has no handler.
+  Future<String?> getInitialLink() async {
+    try {
+      final result = await _channel.invokeMethod<dynamic>('getInitialLink');
+      if (result is String && result.trim().isNotEmpty) return result;
+    } catch (_) {}
+    return null;
   }
 
   /// Reads (and clears) the room target written by a clicked notification

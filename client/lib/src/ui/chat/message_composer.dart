@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show FontFeature;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,6 +35,8 @@ class MessageComposer extends StatefulWidget {
     required this.onSend,
     required this.onPickImage,
     required this.onPickFile,
+    this.onPickCamera,
+    this.onPickGallery,
     required this.onRemovePendingAttachment,
     required this.onRetryPendingAttachment,
     required this.onClearError,
@@ -59,6 +63,12 @@ class MessageComposer extends StatefulWidget {
   final void Function(MentionSelection selection) onSend;
   final VoidCallback onPickImage;
   final VoidCallback onPickFile;
+
+  /// 移动端：拍照加入待发送附件（image_picker）。
+  final VoidCallback? onPickCamera;
+
+  /// 移动端：从相册多选图片加入待发送附件（image_picker）。
+  final VoidCallback? onPickGallery;
   final void Function(String id) onRemovePendingAttachment;
   final void Function(String id) onRetryPendingAttachment;
   final VoidCallback onClearError;
@@ -90,6 +100,98 @@ class _MessageComposerState extends State<MessageComposer> {
   int get _maxLength => _controller.site.features.maxMessageLength;
   bool get _canAttach => _controller.site.features.uploads;
   bool get _isGroup => widget.room.kind != 'dm';
+
+  /// image_picker 仅移动端可用；桌面端继续使用文件选择器。
+  bool get _isMobileImagePlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  bool get _showMobileMediaButton =>
+      _isMobileImagePlatform &&
+      (widget.onPickCamera != null || widget.onPickGallery != null);
+
+  Future<void> _openMediaSheet() async {
+    final canCamera = widget.onPickCamera != null;
+    final canGallery = widget.onPickGallery != null;
+    if (!canCamera && !canGallery) return;
+    _hideMentionMenu();
+    _hideSendMenu();
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (sheetContext) {
+        final sc = FlatColors.of(sheetContext);
+        return SafeArea(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+            decoration: BoxDecoration(
+              color: sc.bgElevated,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: sc.border),
+              boxShadow: [
+                BoxShadow(
+                  color: sc.shadowFloat,
+                  blurRadius: 30,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                  child: Text(
+                    '添加图片附件',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      height: 1.35,
+                      color: sc.textPrimary,
+                    ),
+                  ),
+                ),
+                if (canCamera)
+                  _MediaSheetAction(
+                    key: const ValueKey<String>('composer-pick-camera'),
+                    icon: Icons.photo_camera_outlined,
+                    title: '拍照',
+                    subtitle: '使用相机拍摄照片并加入待发送附件',
+                    onTap: () => Navigator.of(sheetContext).pop('camera'),
+                  ),
+                if (canCamera && canGallery) const SizedBox(height: 2),
+                if (canGallery)
+                  _MediaSheetAction(
+                    key: const ValueKey<String>('composer-pick-gallery'),
+                    icon: Icons.photo_library_outlined,
+                    title: '从相册选图',
+                    subtitle: '可一次选择多张图片并加入待发送附件',
+                    onTap: () => Navigator.of(sheetContext).pop('gallery'),
+                  ),
+                const SizedBox(height: 4),
+                _MediaSheetAction(
+                  icon: Icons.close_rounded,
+                  title: '取消',
+                  subtitle: '',
+                  onTap: () => Navigator.of(sheetContext).pop(),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    if (picked == 'camera') {
+      widget.onPickCamera?.call();
+    } else if (picked == 'gallery') {
+      widget.onPickGallery?.call();
+    }
+  }
 
   bool get _canMentionAll {
     if (!_isGroup) return false;
@@ -919,6 +1021,14 @@ class _MessageComposerState extends State<MessageComposer> {
             tooltip: _canAttach ? '添加文件到待发送附件' : attachTip,
             onTap: attachEnabled ? widget.onPickFile : null,
           ),
+          if (_showMobileMediaButton) ...[
+            const SizedBox(width: 2),
+            _ToolButton(
+              icon: Icons.photo_camera_outlined,
+              tooltip: _canAttach ? '拍照或从相册选图' : attachTip,
+              onTap: attachEnabled ? () => unawaited(_openMediaSheet()) : null,
+            ),
+          ],
           if (_isGroup) ...[
             const SizedBox(width: 2),
             CompositedTransformTarget(
@@ -1550,6 +1660,83 @@ class _MentionItem extends StatelessWidget {
                       color: c.textMuted,
                     ),
                   ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaSheetAction extends StatelessWidget {
+  const _MediaSheetAction({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    return _Pressable(
+      onTap: onTap,
+      builder: (context, hover, down) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: hover ? c.bgHover : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, size: 18, color: c.accent),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.3,
+                        color: c.textMuted,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

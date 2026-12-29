@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// Port of components/ui/Avatar.vue: rounded square, 2-char initials, hash*31 tone.
+/// Rounded-square avatar with 2-char initials and a deterministic tone.
 class UiAvatar extends StatelessWidget {
   const UiAvatar({
     super.key,
@@ -59,9 +63,8 @@ class UiAvatar extends StatelessWidget {
     final t = fallback.trim().isEmpty ? '?' : fallback.trim();
     final runes = t.runes.toList();
     final take = runes.take(2).toList();
-    final s = String.fromCharCodes(take);
-    // Web uses toUpperCase() on the first 2 code units.
-    return s.toUpperCase().isEmpty ? '?' : s.toUpperCase();
+    final s = String.fromCharCodes(take).toUpperCase();
+    return s.isEmpty ? '?' : s;
   }
 
   @override
@@ -84,16 +87,16 @@ class UiAvatar extends StatelessWidget {
       ),
     );
     final inner = src.isNotEmpty
-        ? Image.network(
-            src,
+        ? CachedNetworkImage(
+            imageUrl: src,
             width: width,
             height: height,
-            cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+            memCacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
                 .round(),
+            fadeInDuration: Duration.zero,
             fit: BoxFit.cover,
-            errorBuilder: (context, error, stack) => fallback,
-            loadingBuilder: (context, child, progress) =>
-                progress == null ? child : fallback,
+            errorWidget: (context, error, stack) => fallback,
+            placeholder: (context, url) => fallback,
           )
         : fallback;
     return Container(
@@ -114,7 +117,7 @@ enum UiButtonVariant { primary, secondary, ghost, destructive }
 
 enum UiButtonSize { normal, small, icon, iconSmall }
 
-/// Port of components/ui/Button.vue (flat, 10px radius, 38/32px heights).
+/// Material 3 button mapped from the app's button variants.
 class UiButton extends StatefulWidget {
   const UiButton({
     super.key,
@@ -140,7 +143,7 @@ class UiButton extends StatefulWidget {
   final String tooltip;
   final bool loading;
 
-  /// Optional overrides (auth-form buttons use 42px / 11px / 14.5px on Web).
+  /// Optional height / radius / font-size overrides.
   final double? height;
   final double? borderRadius;
   final double? fontSize;
@@ -150,69 +153,75 @@ class UiButton extends StatefulWidget {
 }
 
 class _UiButtonState extends State<UiButton> {
-  bool _hover = false;
-  bool _down = false;
-
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final c = FlatColors.of(context);
-    final isSmall = widget.size == UiButtonSize.small ||
+    final isDesktop =
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+    final minTouch = isDesktop ? 36.0 : 48.0;
+    final isSmall =
+        widget.size == UiButtonSize.small ||
         widget.size == UiButtonSize.iconSmall;
     final isIcon =
-        widget.size == UiButtonSize.icon || widget.size == UiButtonSize.iconSmall;
-    final height = widget.height ?? (isSmall ? 32.0 : 38.0);
-    final radius = widget.borderRadius ?? (isSmall ? 8.0 : 10.0);
+        widget.size == UiButtonSize.icon ||
+        widget.size == UiButtonSize.iconSmall;
+    final baseHeight = isDesktop ? (isSmall ? 32.0 : 36.0) : 48.0;
+    final height = widget.height == null
+        ? baseHeight
+        : (isDesktop
+              ? widget.height!
+              : math.max(widget.height!, minTouch));
+    final side = isIcon ? height : null;
+    final radius = widget.borderRadius ?? (isDesktop ? 8.0 : 20.0);
     final textSize = widget.fontSize ?? (isSmall ? 13.0 : 14.0);
     final enabled = widget.onPressed != null && !widget.loading;
 
-    Color bg = Colors.transparent;
-    Color fg = c.textSecondary;
-    Color borderColor = Colors.transparent;
+    final labelStyle = theme.textTheme.labelLarge?.copyWith(
+      fontSize: textSize,
+      fontWeight: FontWeight.w600,
+      height: 1.1,
+    );
 
-    switch (widget.variant) {
-      case UiButtonVariant.primary:
-        bg = c.accentFill;
-        fg = Colors.white;
-        borderColor = c.accentFill;
-        if (_hover && enabled) {
-          bg = c.accentFillHover;
-          borderColor = c.accentFillHover;
-        }
-        if (_down && enabled) {
-          bg = c.accentFillActive;
-          borderColor = c.accentFillActive;
-        }
-        break;
-      case UiButtonVariant.secondary:
-        bg = _hover && enabled ? c.bgHover : c.bgSurface;
-        if (_down && enabled) bg = c.bgActive;
-        fg = c.textPrimary;
-        borderColor = _hover && enabled ? c.borderStrong : c.border;
-        break;
-      case UiButtonVariant.ghost:
-        bg = _hover && enabled ? c.bgHover : Colors.transparent;
-        if (_down && enabled) bg = c.bgActive;
-        fg = _hover && enabled ? c.textPrimary : c.textSecondary;
-        break;
-      case UiButtonVariant.destructive:
-        bg = _hover && enabled ? c.dangerSoft : Colors.transparent;
-        fg = c.danger;
-        borderColor = c.danger;
-        break;
-    }
+    final overrides = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(0, height)),
+      fixedSize: side == null ? null : WidgetStatePropertyAll(Size.square(side)),
+      padding: WidgetStatePropertyAll(
+        isIcon
+            ? EdgeInsets.zero
+            : EdgeInsets.symmetric(
+                horizontal: isDesktop ? (isSmall ? 12.0 : 14.0) : 20.0,
+              ),
+      ),
+      textStyle: WidgetStatePropertyAll(labelStyle),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+      ),
+    );
 
-    Widget child = widget.loading
-        ? SizedBox(
-            width: isSmall ? 14 : 16,
-            height: isSmall ? 14 : 16,
-            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-          )
+    final Widget spinner = SizedBox(
+      width: isSmall ? 14 : 16,
+      height: isSmall ? 14 : 16,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: widget.variant == UiButtonVariant.primary
+            ? Colors.white
+            : (widget.variant == UiButtonVariant.destructive
+                  ? c.danger
+                  : c.accent),
+      ),
+    );
+
+    final Widget content = widget.loading
+        ? spinner
         : Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, size: isSmall ? 15 : 18, color: fg),
+                Icon(widget.icon, size: isSmall ? 16 : 18),
                 if (widget.label.isNotEmpty) const SizedBox(width: 6),
               ],
               if (widget.label.isNotEmpty)
@@ -221,65 +230,87 @@ class _UiButtonState extends State<UiButton> {
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: fg,
                       fontSize: textSize,
                       fontWeight: FontWeight.w600,
-                      height: 1,
+                      height: 1.1,
                     ),
                   ),
                 ),
             ],
           );
 
-    final button = MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() {
-        _hover = false;
-        _down = false;
-      }),
-      child: GestureDetector(
-        onTapDown: enabled ? (_) => setState(() => _down = true) : null,
-        onTapUp: enabled ? (_) => setState(() => _down = false) : null,
-        onTapCancel: enabled ? () => setState(() => _down = false) : null,
-        onTap: enabled ? widget.onPressed : null,
-        child: Opacity(
-          opacity: enabled ? 1 : 0.55,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: height,
-            width: isIcon ? (isSmall ? 32.0 : 38.0) : null,
-            constraints: isIcon ? null : BoxConstraints(minWidth: height),
-            padding: isIcon
-                ? EdgeInsets.zero
-                : EdgeInsets.symmetric(horizontal: isSmall ? 12 : 16),
-            decoration: BoxDecoration(
-              color: bg,
-              border: Border.all(color: borderColor),
-              borderRadius: BorderRadius.circular(radius),
-            ),
-            alignment: Alignment.center,
-            transform: _down ? Matrix4.translationValues(0, 1, 0) : null,
-            child: child,
-          ),
-        ),
-      ),
-    );
+    final VoidCallback? onPressed = enabled ? widget.onPressed : null;
+    final Widget button;
+    switch (widget.variant) {
+      case UiButtonVariant.primary:
+        button = FilledButton(
+          onPressed: onPressed,
+          style: theme.filledButtonTheme.style?.merge(overrides) ?? overrides,
+          child: content,
+        );
+        break;
+      case UiButtonVariant.secondary:
+        button = OutlinedButton(
+          onPressed: onPressed,
+          style: theme.outlinedButtonTheme.style?.merge(overrides) ?? overrides,
+          child: content,
+        );
+        break;
+      case UiButtonVariant.ghost:
+        button = TextButton(
+          onPressed: onPressed,
+          style: theme.textButtonTheme.style?.merge(overrides) ?? overrides,
+          child: content,
+        );
+        break;
+      case UiButtonVariant.destructive:
+        final destructiveStyle = ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return c.danger.withValues(alpha: 0.38);
+            }
+            return c.danger;
+          }),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return Colors.transparent;
+            }
+            if (states.contains(WidgetState.pressed)) return c.dangerSoft;
+            if (states.contains(WidgetState.hovered)) {
+              return c.dangerSoft.withValues(alpha: 0.6);
+            }
+            return Colors.transparent;
+          }),
+          side: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return BorderSide(color: c.danger.withValues(alpha: 0.3));
+            }
+            return BorderSide(color: c.danger.withValues(alpha: 0.7));
+          }),
+          elevation: const WidgetStatePropertyAll(0),
+        ).merge(overrides);
+        button = OutlinedButton(
+          onPressed: onPressed,
+          style: destructiveStyle,
+          child: content,
+        );
+        break;
+    }
 
+    Widget result = button;
     if (widget.tooltip.isNotEmpty) {
-      child = Tooltip(message: widget.tooltip, child: button);
-    } else {
-      child = button;
+      result = Tooltip(message: widget.tooltip, child: result);
     }
     if (widget.expanded) {
-      return SizedBox(width: double.infinity, child: child);
+      return SizedBox(width: double.infinity, child: result);
     }
-    return child;
+    return result;
   }
 }
 
-/// Port of components/ui/Badge.vue.
+/// Small tonal status badge.
 class UiBadge extends StatelessWidget {
   const UiBadge({
     super.key,
@@ -321,7 +352,7 @@ class UiBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -340,7 +371,7 @@ class UiBadge extends StatelessWidget {
 
 enum UiBadgeVariant { defaultVariant, secondary, success, warning, danger }
 
-/// Labeled field (.field: label span + control stacked with 5px gap).
+/// Labeled field: label above its control.
 class UiField extends StatelessWidget {
   const UiField({
     super.key,
@@ -376,7 +407,7 @@ class UiField extends StatelessWidget {
   }
 }
 
-/// Error banner matching .error-text.
+/// Error banner.
 class UiErrorText extends StatelessWidget {
   const UiErrorText(this.text, {super.key, this.centered = false});
 
@@ -428,7 +459,7 @@ class UiErrorText extends StatelessWidget {
   }
 }
 
-/// Success / status banner matching `.admin-info` / `.settings-info`.
+/// Success / status banner.
 class UiInfoBanner extends StatelessWidget {
   const UiInfoBanner(this.text, {super.key});
 
@@ -469,7 +500,7 @@ class UiInfoBanner extends StatelessWidget {
   }
 }
 
-/// Flat pill switch matching Web `.setting-switch` (46x28, 20px thumb).
+/// Material 3 switch wrapper.
 class UiSwitch extends StatelessWidget {
   const UiSwitch({
     super.key,
@@ -486,62 +517,21 @@ class UiSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = FlatColors.of(context);
-    final enabled = onChanged != null;
-    final onColor = activeColor ?? c.accentFill;
-    final track = value ? onColor : c.bgInput;
-    final outline = value ? onColor : c.border;
-    final control = MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? () => onChanged!(!value) : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          width: 46,
-          height: 28,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: track,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: outline),
-          ),
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutBack,
-            alignment:
-                value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: value ? Colors.white : c.bgSurface,
-                shape: BoxShape.circle,
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x40000000),
-                    blurRadius: 2,
-                    offset: Offset(0, 1),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    return MergeSemantics(
+      child: Semantics(
+        label: semanticLabel,
+        child: Switch(
+          value: value,
+          onChanged: onChanged,
+          activeThumbColor: activeColor,
+          activeTrackColor: activeColor,
         ),
       ),
-    );
-    return Semantics(
-      button: true,
-      toggled: value,
-      enabled: enabled,
-      label: semanticLabel,
-      child: Opacity(opacity: enabled ? 1 : 0.5, child: control),
     );
   }
 }
 
-/// Unread pill from ConversationItem.vue.
+/// Unread count pill.
 class UiUnreadPill extends StatelessWidget {
   const UiUnreadPill(this.count, {super.key});
 
@@ -572,7 +562,7 @@ class UiUnreadPill extends StatelessWidget {
   }
 }
 
-/// Formatters ported from MessageList.vue / useChatSidebar.js.
+/// Date / byte-size formatters.
 DateTime? validDate(String? value) {
   if (value == null || value.isEmpty) return null;
   final parsed = DateTime.tryParse(value);

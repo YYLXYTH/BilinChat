@@ -8,7 +8,7 @@ import 'common_widgets.dart';
 import 'server_setup_page.dart';
 import 'theme.dart';
 
-/// Flat Web-v3 auth page: login + public register + invite register in one card.
+/// Authentication page: login, public register and invite register.
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.controller});
 
@@ -849,12 +849,9 @@ class _LoginPageState extends State<LoginPage> {
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 28,
-                ),
+                padding: const EdgeInsets.all(24),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 424),
+                  constraints: const BoxConstraints(maxWidth: 400),
                   child: AnimatedBuilder(
                     animation: c,
                     builder: (context, _) {
@@ -865,21 +862,8 @@ class _LoginPageState extends State<LoginPage> {
                       final error = _localError.isNotEmpty
                           ? _localError
                           : (c.authError ?? '');
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(28, 32, 28, 22),
-                        decoration: BoxDecoration(
-                          color: flat.bgSurface,
-                          border: Border.all(color: flat.border),
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: flat.shadowFloat,
-                              blurRadius: 20,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
+                      return Padding(
+                        padding: const EdgeInsets.all(24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,

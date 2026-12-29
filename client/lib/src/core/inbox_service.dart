@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:web_socket_channel/io.dart';
+
+import 'network_config.dart';
 
 class InboxService {
   final StreamController<Map<String, dynamic>> _eventsController =
@@ -18,6 +21,7 @@ class InboxService {
   void Function(String status)? onStatus;
 
   IOWebSocketChannel? _channel;
+  HttpClient? _wsHttpClient;
   StreamSubscription<dynamic>? _subscription;
   Timer? _pingTimer;
   Timer? _reconnectTimer;
@@ -65,10 +69,15 @@ class InboxService {
 
     IOWebSocketChannel ch;
     try {
+      final wsClient =
+          _wsHttpClient ??= createConfiguredHttpClient(
+            connectionTimeout: const Duration(seconds: 15),
+          );
       ch = IOWebSocketChannel.connect(
         Uri.parse(_url!),
         headers: _headers,
         connectTimeout: const Duration(seconds: 15),
+        customClient: wsClient,
       );
     } catch (_) {
       _scheduleReconnect(gen);
@@ -242,6 +251,9 @@ class InboxService {
 
   Future<void> dispose() async {
     await close();
+    final wsClient = _wsHttpClient;
+    _wsHttpClient = null;
+    wsClient?.close(force: true);
     await _eventsController.close();
   }
 }

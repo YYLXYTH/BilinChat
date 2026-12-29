@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/cache_store.dart';
 import '../core/models.dart';
@@ -42,6 +46,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _avatarBusy = false;
   bool _passwordBusy = false;
   bool _pushBusy = false;
+  bool _updateChecking = false;
   bool _bgEnabled = false;
   bool _bgBusy = false;
   bool _serviceRunning = false;
@@ -112,6 +117,89 @@ class _SettingsPageState extends State<SettingsPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  List<int>? _parseSemver(String version) {
+    final match =
+        RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(version.trim());
+    if (match == null) return null;
+    return [
+      int.parse(match.group(1)!),
+      int.parse(match.group(2)!),
+      int.parse(match.group(3)!),
+    ];
+  }
+
+  bool _isNewerVersion(String latest, String current) {
+    final l = _parseSemver(latest);
+    final c = _parseSemver(current);
+    if (l == null || c == null) return latest.trim() != current.trim();
+    for (var i = 0; i < 3; i++) {
+      if (l[i] != c[i]) return l[i] > c[i];
+    }
+    return false;
+  }
+
+  Future<void> _checkForUpdate() async {
+    if (_updateChecking) return;
+    setState(() => _updateChecking = true);
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final response = await http.get(
+        Uri.parse(
+          'https://api.github.com/repos/YYLXYTH/ToneChat/releases/latest',
+        ),
+        headers: {
+          'User-Agent': 'ToneChat/${info.version}',
+          'Accept': 'application/vnd.github+json',
+        },
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawTag = (data['tag_name'] ?? '').toString().trim();
+      final latest = rawTag.replaceFirst(RegExp(r'^[vV]'), '');
+      final releaseUrl = (data['html_url'] ?? '').toString().trim();
+      if (latest.isEmpty) throw Exception('Missing tag_name');
+      if (!_isNewerVersion(latest, info.version)) {
+        _snack('已是最新版本');
+        return;
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('发现新版本 v$latest'),
+          content: Text('当前版本 v${info.version}，最新版本 v$latest。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('稍后再说'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                if (releaseUrl.isEmpty) return;
+                try {
+                  await launchUrl(
+                    Uri.parse(releaseUrl),
+                    mode: LaunchMode.externalApplication,
+                  );
+                } catch (_) {
+                  _snack('检查更新失败');
+                }
+              },
+              child: const Text('前往下载'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      _snack('检查更新失败');
+    } finally {
+      if (mounted) setState(() => _updateChecking = false);
+    }
   }
 
   Future<void> _setAutoStart(bool value) async {
@@ -2131,6 +2219,34 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   // ---------------------------------------------------------------------------
+  // 关于与更新
+  // ---------------------------------------------------------------------------
+
+  Widget _aboutSection(FlatColors flat) {
+    return _section(
+      flat,
+      title: '关于与更新',
+      desc: '检查当前版本是否为最新发布版本。',
+      children: [
+        _row(
+          flat,
+          first: true,
+          title: '检查更新',
+          desc: '从 GitHub Releases 获取最新版本信息。',
+          trailing: UiButton(
+            variant: UiButtonVariant.secondary,
+            size: UiButtonSize.small,
+            icon: Icons.system_update_alt,
+            label: _updateChecking ? '检查中…' : '检查更新',
+            loading: _updateChecking,
+            onPressed: _updateChecking ? null : _checkForUpdate,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // 账号与会话
   // ---------------------------------------------------------------------------
 
@@ -2258,6 +2374,8 @@ class _SettingsPageState extends State<SettingsPage> {
                           const SizedBox(height: 18),
                           _androidSection(flat),
                         ],
+                        const SizedBox(height: 18),
+                        _aboutSection(flat),
                         const SizedBox(height: 18),
                         _accountSection(context, flat, c, session),
                       ],

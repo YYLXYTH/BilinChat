@@ -22,6 +22,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.4'
           cache: true
 
       - name: Install dependencies
@@ -64,6 +65,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.4'
           cache: true
 
       - name: Install dependencies
@@ -101,6 +103,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.4'
           cache: true
 
       - name: Install dependencies
@@ -141,9 +144,21 @@ jobs:
       - name: List release assets
         run: ls -lh release-assets
 
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-assets
+          sha256sum *.zip *.tar.gz *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Read app version
+        id: app-version
+        run: |
+          VERSION=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' client/pubspec.yaml | head -n1)
+          echo "version=${VERSION:-0.0.0}" >> "$GITHUB_OUTPUT"
+
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
+          tag_name: v${{ steps.app-version.outputs.version }}-build.${{ github.run_number }}
           name: ToneChat Build ${{ github.run_number }}
           generate_release_notes: true
           fail_on_unmatched_files: true

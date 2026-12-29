@@ -25,7 +25,8 @@ class ConversationSidebar extends StatefulWidget {
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onLogout;
 
-  /// Shown on narrow (< 1024px) layouts: renders the 设置 / 后台 / 退出 footer.
+  /// Shown when the navigation rail is hidden (< 1100px): renders a header
+  /// overflow menu (设置 / 管理后台 / 切换主题 / 退出登录) and a bottom footer.
   final bool compact;
 
   @override
@@ -458,16 +459,28 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
       color: c.bgSidebar,
       child: Column(
         children: [
-          // Header: me card
+          // Header: me card + overflow menu (compact layouts have no rail)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-            child: _SidebarMeHeader(
-              controller: controller,
-              displayName: (session?.displayName.isNotEmpty == true)
-                  ? session!.displayName
-                  : (session?.username.isNotEmpty == true ? session!.username : '我'),
-              roleLabel: session?.isAdmin == true ? '管理员' : '成员',
-              onTap: widget.onOpenSettings,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SidebarMeHeader(
+                    controller: controller,
+                    displayName: (session?.displayName.isNotEmpty == true)
+                        ? session!.displayName
+                        : (session?.username.isNotEmpty == true
+                            ? session!.username
+                            : '我'),
+                    roleLabel: session?.isAdmin == true ? '管理员' : '成员',
+                    onTap: widget.onOpenSettings,
+                  ),
+                ),
+                if (widget.compact) ...[
+                  const SizedBox(width: 4),
+                  _buildOverflowMenu(context, c, session),
+                ],
+              ],
             ),
           ),
           // Search row + plus button
@@ -506,6 +519,105 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
                 : _buildRoomList(context, c, roomList),
           ),
           if (widget.compact) _buildFooter(context, c, session),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOverflowMenu(
+    BuildContext context,
+    FlatColors c,
+    SessionInfo? session,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return PopupMenuButton<String>(
+      tooltip: '更多操作',
+      padding: EdgeInsets.zero,
+      position: PopupMenuPosition.under,
+      color: c.bgElevated,
+      constraints: const BoxConstraints(minWidth: 172),
+      onSelected: (value) async {
+        switch (value) {
+          case 'settings':
+            widget.onOpenSettings?.call();
+            break;
+          case 'admin':
+            widget.onOpenAdmin?.call();
+            break;
+          case 'logout':
+            widget.onLogout?.call();
+            break;
+          case 'theme':
+            await controller.setThemeMode(
+              isDark ? ThemeMode.light : ThemeMode.dark,
+            );
+            break;
+        }
+      },
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        _overflowItem('settings', Icons.settings_outlined, '设置', c),
+        if (session?.isAdmin == true)
+          _overflowItem(
+            'admin',
+            Icons.verified_user_outlined,
+            '管理后台',
+            c,
+          ),
+        _overflowItem(
+          'theme',
+          isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          '切换主题',
+          c,
+        ),
+        _overflowItem(
+          'logout',
+          Icons.logout_rounded,
+          '退出登录',
+          c,
+          color: c.danger,
+        ),
+      ],
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: c.bgSurface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: c.border),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.more_vert_rounded,
+          size: 20,
+          color: c.textSecondary,
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _overflowItem(
+    String value,
+    IconData icon,
+    String label,
+    FlatColors c, {
+    Color? color,
+  }) {
+    return PopupMenuItem<String>(
+      value: value,
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color ?? c.textSecondary),
+          const SizedBox(width: 10),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.2,
+              color: color ?? c.textPrimary,
+            ),
+          ),
         ],
       ),
     );
