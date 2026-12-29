@@ -502,7 +502,7 @@ class _AdminPageState extends State<AdminPage> {
 
   String _siteName() {
     final raw = widget.controller.site.siteName.trim();
-    return raw.isEmpty ? 'Edgechat' : raw;
+    return raw.isEmpty ? 'ToneChat' : raw;
   }
 
   Widget _sideItem(BuildContext context, int index) {
@@ -1057,7 +1057,7 @@ class _OverviewTabState extends State<_OverviewTab> {
           _MetricData('用户数', '${users.length}', 0),
           _MetricData('群组数', '${channels.length}', 1),
           _MetricData('私信数', '${dms.length}', 2),
-          _MetricData('站点名称', siteName.isEmpty ? 'Edgechat' : siteName, 3),
+          _MetricData('站点名称', siteName.isEmpty ? 'ToneChat' : siteName, 3),
         ]),
         _panel(
           context,
@@ -3204,7 +3204,7 @@ class _SiteSettingsTabState extends State<_SiteSettingsTab> {
             alignment: Alignment.center,
             child: ShellBrandMark(
               iconUrl: resolved,
-              fallbackName: name.isEmpty ? 'Edgechat' : name,
+              fallbackName: name.isEmpty ? 'ToneChat' : name,
               size: 44,
               radius: 12,
             ),
@@ -3215,7 +3215,7 @@ class _SiteSettingsTabState extends State<_SiteSettingsTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  name.isEmpty ? 'Edgechat' : name,
+                  name.isEmpty ? 'ToneChat' : name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -3255,7 +3255,7 @@ class _SiteSettingsTabState extends State<_SiteSettingsTab> {
             _tf(
               context,
               _name,
-              '例如：Edgechat',
+              '例如：ToneChat',
               enabled: !busy,
               onChanged: (_) => setState(() {}),
             ),

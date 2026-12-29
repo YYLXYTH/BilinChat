@@ -1,4 +1,4 @@
--- Edgechat web v3 (2026-12-25):
+-- ToneChat web v3 (2026-12-25):
 --   - case-insensitive usernames + admin reservation hardening
 --   - group announcement, per-group nickname / title / activity level
 --   - per-user room preferences (remark / pin / notify mode / cleared watermark)

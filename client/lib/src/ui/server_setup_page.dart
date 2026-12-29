@@ -197,7 +197,7 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  '请输入 Edgechat 的 Web 访问地址，例如 https://chat.example.com 或本地调试 http://127.0.0.1:8799',
+                                  '请输入 ToneChat 的 Web 访问地址，例如 https://chat.example.com 或本地调试 http://127.0.0.1:8799',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: flat.textMuted,
@@ -302,7 +302,7 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
                               ),
                               alignment: Alignment.center,
                               child: Text(
-                                'Edgechat · 团队沟通',
+                                'ToneChat · 团队沟通',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: flat.textMuted,

@@ -224,7 +224,7 @@ function pushInPageCard({ title, body, roomKey, onClick }) {
 	const id = ++cardSeq;
 	const card = {
 		id,
-		title: title || 'Edgechat',
+		title: title || 'ToneChat',
 		body: body || '你有一条新消息',
 		roomKey: roomKey || '',
 		createdAt: Date.now()
@@ -351,7 +351,7 @@ function notify({ messageId, roomKey, title, body, tag, onClick }) {
 
 	if (browserPermission === 'granted') {
 		try {
-			const notification = new Notification(title || 'Edgechat', {
+			const notification = new Notification(title || 'ToneChat', {
 				body: body || '你有一条新消息',
 				tag: tag || `room:${roomKey}`,
 				icon: NOTIFICATION_ICON,

@@ -109,7 +109,7 @@ class PlatformBridge {
     if (_isLinux) {
       try {
         await trayManager.setIcon(iconPath);
-        await trayManager.setToolTip('Edgechat');
+        await trayManager.setToolTip('ToneChat');
         trayManager.addListener(_LinuxTrayListener(this));
         await _refreshLinuxMenu(false);
       } catch (_) {}
@@ -262,7 +262,7 @@ class PlatformBridge {
         } else {
           final exe = Platform.resolvedExecutable;
           await f.writeAsString(
-            '[Desktop Entry]\nType=Application\nName=Edgechat\n'
+            '[Desktop Entry]\nType=Application\nName=ToneChat\n'
             'Exec="$exe" --autostart --minimized\n'
             'X-GNOME-Autostart-enabled=true\n'
             'Terminal=false\n',
@@ -349,7 +349,7 @@ class PlatformBridge {
         try {
           final p = await Process.run('notify-send', [
             '-a',
-            'Edgechat',
+            'ToneChat',
             title,
             trimmed,
           ]);
@@ -363,7 +363,7 @@ class PlatformBridge {
   Future<void> showTestNotification() => showMessageNotification(
     roomId: -1,
     kind: 'public',
-    title: 'Edgechat 测试通知',
+    title: 'ToneChat 测试通知',
     body: '这是一条测试通知，点击可返回应用。',
     sound: true,
     qqPopup: true,
@@ -418,7 +418,7 @@ class PlatformBridge {
   }) async {
     if (!Platform.isAndroid) return false;
     try {
-      await _channel.invokeMethod('startEdgechatService', {
+      await _channel.invokeMethod('startToneChatService', {
         'serverUrl': serverUrl,
         'token': token,
         'deviceId': deviceId,
@@ -432,7 +432,7 @@ class PlatformBridge {
   Future<void> stopBackgroundService() async {
     if (!Platform.isAndroid) return;
     try {
-      await _channel.invokeMethod('stopEdgechatService');
+      await _channel.invokeMethod('stopToneChatService');
     } catch (_) {}
   }
 
@@ -456,7 +456,7 @@ class PlatformBridge {
   Future<bool> isBackgroundServiceRunning() async {
     if (!Platform.isAndroid) return false;
     try {
-      return (await _channel.invokeMethod<bool>('isEdgechatServiceRunning')) ??
+      return (await _channel.invokeMethod<bool>('isToneChatServiceRunning')) ??
           false;
     } catch (_) {
       return false;

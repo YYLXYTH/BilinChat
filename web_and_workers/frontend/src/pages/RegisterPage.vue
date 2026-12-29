@@ -232,7 +232,7 @@ onMounted(loadInvite);
 				<router-link :to="{ name: 'login' }">已有账号？返回登录</router-link>
 			</p>
 
-			<p class="auth-footer">Edgechat · 团队沟通</p>
+			<p class="auth-footer">ToneChat · 团队沟通</p>
 		</div>
 	</div>
 </template>

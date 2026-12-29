@@ -5,7 +5,7 @@ import UiAvatar from '../ui/Avatar.vue';
 const props = defineProps({
   siteName: {
     type: String,
-    default: 'Edgechat'
+    default: 'ToneChat'
   },
   siteIconUrl: {
     type: String,

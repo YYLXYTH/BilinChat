@@ -1,4 +1,4 @@
-# Edgechat Windows 原生构建指南（MSVC 路线）
+# ToneChat Windows 原生构建指南（MSVC 路线）
 
 客户端 Windows 版使用 Flutter 官方 MSVC 工具链（Visual Studio 2022）与 `flutter_webrtc` 插件，不再使用 WebView2/WebView 原生组件，也不再使用旧的 MinGW 构建脚本（`build_windows_mingw.ps1` 已弃用）。
 

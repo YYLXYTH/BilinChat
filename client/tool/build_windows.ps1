@@ -1,4 +1,4 @@
-﻿# Edgechat Windows Release 构建脚本（MSVC / Visual Studio 官方路线）
+﻿# ToneChat Windows Release 构建脚本（MSVC / Visual Studio 官方路线）
 #
 # 用法（在 client 目录或任意目录执行均可）：
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\build_windows.ps1
@@ -153,7 +153,7 @@ function Resolve-LibwebrtcDir {
     return $null
 }
 
-Write-Host '=== Edgechat Windows Release 构建（MSVC 路线） ===' -ForegroundColor Cyan
+Write-Host '=== ToneChat Windows Release 构建（MSVC 路线） ===' -ForegroundColor Cyan
 
 # 1. 工具链预检查
 $toolchainOk = $true

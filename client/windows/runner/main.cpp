@@ -37,10 +37,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   HANDLE mutex_handle = nullptr;
   if (!popup_mode) {
     mutex_handle =
-        ::CreateMutexW(nullptr, TRUE, L"Local\\EdgechatNativeClientMutex");
+        ::CreateMutexW(nullptr, TRUE, L"Local\\ToneChatNativeClientMutex");
     if (::GetLastError() == ERROR_ALREADY_EXISTS) {
       HWND existing =
-          ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Edgechat");
+          ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"ToneChat");
       if (!existing) {
         existing = ::FindWindowW(nullptr, L"edgechat_client");
       }
@@ -111,7 +111,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Point origin(10, 10);
   Win32Window::Size size = popup_mode ? Win32Window::Size(360, 112)
                                        : Win32Window::Size(1280, 720);
-  const wchar_t* window_title = popup_mode ? L"EdgechatNotify" : L"Edgechat";
+  const wchar_t* window_title = popup_mode ? L"ToneChatNotify" : L"ToneChat";
   if (!window.Create(window_title, origin, size)) {
     if (mutex_handle) {
       ::ReleaseMutex(mutex_handle);

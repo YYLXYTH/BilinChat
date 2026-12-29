@@ -46,7 +46,7 @@ class NotificationPopupArgs {
     final kind = index + 2 < args.length ? args[index + 2] : 'public';
     final title = index + 3 < args.length
         ? decode(args[index + 3])
-        : 'Edgechat';
+        : 'ToneChat';
     final body = index + 4 < args.length ? decode(args[index + 4]) : '你有一条新消息';
     return NotificationPopupArgs(
       roomId: roomId,
@@ -195,7 +195,7 @@ class _NotificationPopupAppState extends State<NotificationPopupApp>
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Edgechat',
+                                  'ToneChat',
                                   style: TextStyle(
                                     color: c.textSecondary,
                                     fontSize: 11.5,

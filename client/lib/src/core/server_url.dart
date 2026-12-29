@@ -1,4 +1,4 @@
-/// Normalizes a user-entered Edgechat server URL to `<scheme>://<authority>`.
+/// Normalizes a user-entered ToneChat server URL to `<scheme>://<authority>`.
 String normalizeServerUrl(String input) {
   var text = input.trim();
   if (text.isEmpty || RegExp(r'\s').hasMatch(text)) {

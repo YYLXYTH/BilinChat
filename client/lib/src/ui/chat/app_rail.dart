@@ -176,7 +176,7 @@ class _AppRailState extends State<AppRail> {
         ? widget.siteName
         : (widget.controller.site.siteName.isNotEmpty
               ? widget.controller.site.siteName
-              : 'Edgechat');
+              : 'ToneChat');
     final iconRaw = widget.siteIconUrl.trim().isNotEmpty
         ? widget.siteIconUrl
         : widget.controller.site.siteIconUrl;

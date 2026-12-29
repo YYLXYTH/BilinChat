@@ -114,7 +114,7 @@ test('/media-call never renders standalone media page and no browser-window prom
 	assert.match(routerSource, /path:\s*'\/media-call'[\s\S]*?redirect:\s*\{\s*name:\s*'chat'\s*\}/);
 
 	const css = readFileSync(`${root}/styles/flat/call.css`, 'utf8');
-	assert.ok(!css.includes('Edgechat flat dark call UI'));
+	assert.ok(!css.includes('ToneChat flat dark call UI'));
 	assert.ok(!css.includes('#121722;'), 'call panel variables must not be hardcoded dark hex');
 	assert.ok(css.includes('--call-panel: var(--bg-surface'), 'call panel must use theme surface variable');
 	assert.ok(css.includes('html[data-theme="dark"] .call-overlay'), 'dark theme override must exist');

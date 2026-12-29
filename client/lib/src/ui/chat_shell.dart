@@ -38,7 +38,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   String get _siteName => controller.site.siteName.isNotEmpty
       ? controller.site.siteName
-      : 'Edgechat';
+      : 'ToneChat';
 
   @override
   void initState() {
@@ -585,7 +585,7 @@ class _EmptyChatState extends StatelessWidget {
     final c = FlatColors.of(context);
     final siteName = controller.site.siteName.isNotEmpty
         ? controller.site.siteName
-        : 'Edgechat';
+        : 'ToneChat';
     final iconUrl = shellSiteIconUrl(controller, controller.site.siteIconUrl);
     return ColoredBox(
       color: c.bgApp,

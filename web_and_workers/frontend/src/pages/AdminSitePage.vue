@@ -244,7 +244,7 @@ onMounted(loadOverview);
 						<input
 							v-model.trim="siteForm.siteName"
 							name="siteName"
-							placeholder="例如：Edgechat"
+							placeholder="例如：ToneChat"
 							:disabled="formBusy"
 						/>
 					</label>
@@ -267,7 +267,7 @@ onMounted(loadOverview);
 							<span v-else>{{ (siteForm.siteName || 'E').slice(0, 1) }}</span>
 						</div>
 						<div class="admin-site-preview__meta">
-							<strong>{{ siteForm.siteName || 'Edgechat' }}</strong>
+							<strong>{{ siteForm.siteName || 'ToneChat' }}</strong>
 							<span>{{ siteForm.siteIconUrl || '未设置图标 URL' }}</span>
 						</div>
 					</div>

@@ -2,7 +2,7 @@
 # 请改用标准 MSVC 构建脚本：client/tool/build_windows.ps1（详见 client/tool/WINDOWS_BUILD.md）。
 # 注意：flutter_webrtc 预编译 libwebrtc 仅面向 MSVC ABI，MinGW 路线无法链接。
 #
-# Build the Edgechat Windows Release client with MinGW-w64 (no MSVC/Visual Studio required).
+# Build the ToneChat Windows Release client with MinGW-w64 (no MSVC/Visual Studio required).
 #
 # Usage (from anywhere, usually client/):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\build_windows_mingw.ps1

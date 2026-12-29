@@ -1,5 +1,5 @@
 name: edgechat_client
-description: Edgechat native Flutter client for Windows, Android and Linux.
+description: ToneChat native Flutter client for Windows, Android and Linux.
 publish_to: 'none'
 version: 1.0.0+1
 

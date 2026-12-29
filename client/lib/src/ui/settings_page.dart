@@ -340,21 +340,21 @@ class _SettingsPageState extends State<SettingsPage> {
   String _oemGuide() {
     final m = _manufacturer.toLowerCase();
     if (m.contains('xiaomi') || m.contains('redmi') || m.contains('小米')) {
-      return '小米/Redmi：设置 → 应用设置 → 应用管理 → Edgechat → 省电策略选择“无限制”，并在“自启动”中允许。也可在应用详情的“自启动管理”中开启。';
+      return '小米/Redmi：设置 → 应用设置 → 应用管理 → ToneChat → 省电策略选择“无限制”，并在“自启动”中允许。也可在应用详情的“自启动管理”中开启。';
     }
     if (m.contains('huawei') || m.contains('honor') || m.contains('华为') || m.contains('荣耀')) {
-      return '华为/荣耀：设置 → 应用和服务 → 应用启动管理 → 找到 Edgechat，关闭“自动管理”，手动允许“自启动、关联启动、后台活动”。';
+      return '华为/荣耀：设置 → 应用和服务 → 应用启动管理 → 找到 ToneChat，关闭“自动管理”，手动允许“自启动、关联启动、后台活动”。';
     }
     if (m.contains('oppo') || m.contains('realme') || m.contains('oneplus') || m.contains('一加')) {
-      return 'OPPO/一加/realme：设置 → 电池 → 后台耗电管理（或应用管理 → Edgechat → 耗电管理），允许后台运行，并在“自启动”管理中允许 Edgechat。';
+      return 'OPPO/一加/realme：设置 → 电池 → 后台耗电管理（或应用管理 → ToneChat → 耗电管理），允许后台运行，并在“自启动”管理中允许 ToneChat。';
     }
     if (m.contains('vivo') || m.contains('iqoo')) {
-      return 'vivo/iQOO：i 管家 → 应用管理/省电管理 → 后台高耗电与自启动管理 → 允许 Edgechat 后台高耗电并开启自启动。';
+      return 'vivo/iQOO：i 管家 → 应用管理/省电管理 → 后台高耗电与自启动管理 → 允许 ToneChat 后台高耗电并开启自启动。';
     }
     if (m.contains('samsung') || m.contains('三星')) {
-      return '三星：设置 → 电池和设备维护 → 电池 → 后台使用限制 → 将 Edgechat 加入“从不自动睡眠的应用”。';
+      return '三星：设置 → 电池和设备维护 → 电池 → 后台使用限制 → 将 ToneChat 加入“从不自动睡眠的应用”。';
     }
-    return '通用指引：在系统应用详情中允许自启动、关闭电池优化/省电限制，并将 Edgechat 设为后台无限制（小米、华为/荣耀、OPPO、vivo、三星等厂商路径见应用自启动设置）。';
+    return '通用指引：在系统应用详情中允许自启动、关闭电池优化/省电限制，并将 ToneChat 设为后台无限制（小米、华为/荣耀、OPPO、vivo、三星等厂商路径见应用自启动设置）。';
   }
 
   // ---------------------------------------------------------------------------
@@ -928,7 +928,7 @@ class _SettingsPageState extends State<SettingsPage> {
           flat,
           Platform.isAndroid
               ? '移动端通知依赖后台常驻连接与系统通知权限；若应用被系统强制停止，将无法收到提醒。'
-              : '桌面通知、悬浮窗与提示音仅在 Edgechat 运行时生效，完全退出后无法收到提醒；可在下方开启开机自启与最小化到托盘以保持在线。',
+              : '桌面通知、悬浮窗与提示音仅在 ToneChat 运行时生效，完全退出后无法收到提醒；可在下方开启开机自启与最小化到托盘以保持在线。',
         ),
       ],
     );
@@ -1897,7 +1897,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _section(
       flat,
       title: '服务器',
-      desc: '当前连接的 Edgechat 服务器地址。',
+      desc: '当前连接的 ToneChat 服务器地址。',
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1952,7 +1952,7 @@ class _SettingsPageState extends State<SettingsPage> {
         flat,
         first: true,
         title: '开机自启',
-        desc: '系统启动时自动运行 Edgechat。',
+        desc: '系统启动时自动运行 ToneChat。',
         trailing: UiSwitch(
           value: c.autoStart,
           semanticLabel: '开机自启',
@@ -1991,7 +1991,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _section(
       flat,
       title: '本机集成',
-      desc: '控制 Edgechat 在本机的启动与后台驻留方式。',
+      desc: '控制 ToneChat 在本机的启动与后台驻留方式。',
       children: [
         Column(children: rows),
         if (_isDesktop) ...[

@@ -4,7 +4,7 @@ import { ApiError } from './errors.js';
 // This module must stay free of imports from db.js to avoid dependency cycles.
 
 export const SITE_SETTING_DEFAULTS = Object.freeze({
-  site_name: 'Edgechat',
+  site_name: 'ToneChat',
   site_icon_url: '',
   allow_public_register: 'false',
   max_message_length: '4000',

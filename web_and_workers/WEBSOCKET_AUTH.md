@@ -1,6 +1,6 @@
 # WebSocket auth handoff
 
-EdgeChat validates WebSocket sessions in the Worker before forwarding the upgrade
+ToneChat validates WebSocket sessions in the Worker before forwarding the upgrade
 request to the `ChannelRoom` or `UserInbox` Durable Object.
 
 ## Token transport

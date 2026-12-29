@@ -55,7 +55,7 @@ WebSocket 握手同时支持 `Authorization: Bearer <token>` 或 `?token=<token>
 ```json
 {
   "site": {
-    "siteName": "Edgechat",
+    "siteName": "ToneChat",
     "siteIconUrl": "",
     "allowPublicRegister": false,
     "bootstrapRequired": false,

@@ -99,7 +99,7 @@ test('normalizeSiteSettings returns defaults with the exact expected keys', () =
 		'clientDeepLinkBase'
 	]);
 	assert.deepEqual(settings, {
-		siteName: 'Edgechat',
+		siteName: 'ToneChat',
 		siteIconUrl: '',
 		allowPublicRegister: false,
 		maxMessageLength: 4000,
@@ -154,7 +154,7 @@ test('normalizeSiteSettings parses stored strings, clamps numbers and never thro
 		max_upload_mb: 'oops',
 		client_deep_link_base: 'ftp://not-allowed.example.com'
 	});
-	assert.equal(broken.siteName, 'Edgechat');
+	assert.equal(broken.siteName, 'ToneChat');
 	assert.equal(broken.allowedFileTypes, 'image/,video/,application/pdf,text/');
 	assert.equal(broken.ntfyAllowedHosts, 'ntfy.sh');
 	assert.equal(broken.maxUploadMb, 20);
@@ -164,7 +164,7 @@ test('normalizeSiteSettings parses stored strings, clamps numbers and never thro
 
 test('validateSiteSettingsPatch normalizes provided fields into DB keys', () => {
 	const patch = validateSiteSettingsPatch({
-		siteName: '  Edgechat 2  ',
+		siteName: '  ToneChat 2  ',
 		siteIconUrl: ' /files/icon.png ',
 		allowPublicRegister: 'true',
 		maxMessageLength: '5000',
@@ -181,7 +181,7 @@ test('validateSiteSettingsPatch normalizes provided fields into DB keys', () => 
 		unknownKey: 'ignored'
 	});
 	assert.deepEqual(patch, {
-		site_name: 'Edgechat 2',
+		site_name: 'ToneChat 2',
 		site_icon_url: '/files/icon.png',
 		allow_public_register: 'true',
 		max_message_length: '5000',
@@ -197,7 +197,7 @@ test('validateSiteSettingsPatch normalizes provided fields into DB keys', () => 
 	});
 
 	const roundTrip = normalizeSiteSettings(patch);
-	assert.equal(roundTrip.siteName, 'Edgechat 2');
+	assert.equal(roundTrip.siteName, 'ToneChat 2');
 	assert.equal(roundTrip.allowPublicRegister, true);
 	assert.equal(roundTrip.maxMessageLength, 5000);
 	assert.equal(roundTrip.gcBatchSize, 250);

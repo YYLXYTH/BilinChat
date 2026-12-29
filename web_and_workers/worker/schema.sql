@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS pending_r2_delete (
 );
 
 INSERT OR IGNORE INTO site_settings (setting_key, setting_value) VALUES
-  ('site_name', 'Edgechat'),
+  ('site_name', 'ToneChat'),
   ('site_icon_url', ''),
   ('allow_public_register', 'false'),
   ('max_message_length', '4000'),

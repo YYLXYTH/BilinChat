@@ -24,11 +24,11 @@
 
 namespace {
 
-constexpr wchar_t kPopupClassName[] = L"EdgechatPopupWindowClass";
-constexpr wchar_t kTrayTipDefault[] = L"Edgechat";
+constexpr wchar_t kPopupClassName[] = L"ToneChatPopupWindowClass";
+constexpr wchar_t kTrayTipDefault[] = L"ToneChat";
 constexpr wchar_t kRunRegSubKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t kRunRegValueName[] = L"Edgechat";
+constexpr wchar_t kRunRegValueName[] = L"ToneChat";
 
 const UINT kMsgTrayIcon = WM_APP + 0x421;
 const UINT kTrayIconId = 1;
@@ -389,7 +389,7 @@ void RemoveTrayIcon() {
 
 void ShowBalloonNotification(const std::wstring& title,
                              const std::wstring& body) {
-  EnsureTrayIcon(L"Edgechat");
+  EnsureTrayIcon(L"ToneChat");
   NOTIFYICONDATAW info = g_nid;
   info.cbSize = sizeof(NOTIFYICONDATAW);
   info.uFlags = NIF_INFO | NIF_TIP | NIF_ICON | NIF_MESSAGE;
@@ -506,7 +506,7 @@ void PaintPopup(HWND hwnd, PopupCard* card) {
   DeleteObject(bg_brush);
   SetBkMode(mem_dc, TRANSPARENT);
 
-  // Top bar: real app icon + "Edgechat" label (like the QQ header row).
+  // Top bar: real app icon + "ToneChat" label (like the QQ header row).
   const int bar_icon = ScalePx(16);
   const int bar_x = ScalePx(16);
   const int bar_y = ScalePx(11);
@@ -540,7 +540,7 @@ void PaintPopup(HWND hwnd, PopupCard* card) {
   SetTextColor(mem_dc, RGB(0xb9, 0xbd, 0xc6));
   RECT app_rc = {bar_x + bar_icon + ScalePx(6), ScalePx(6),
                  bar_x + bar_icon + ScalePx(120), ScalePx(32)};
-  DrawTextW(mem_dc, L"Edgechat", -1, &app_rc,
+  DrawTextW(mem_dc, L"ToneChat", -1, &app_rc,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
   // Close "×" at top-right.
@@ -906,11 +906,11 @@ BOOL CALLBACK FindMainWindowProc(HWND hwnd, LPARAM lparam) {
   ::GetClassNameW(hwnd, cls, 128);
   if (wcscmp(cls, L"FLUTTER_RUNNER_WIN32_WINDOW") != 0) return TRUE;
   // Skip notification-popup processes (they use the same runner class but are
-  // tool windows titled "EdgechatNotify").
+  // tool windows titled "ToneChatNotify").
   if (::GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) return TRUE;
   wchar_t title[128] = {};
   if (::GetWindowTextW(hwnd, title, 128) > 0 &&
-      wcscmp(title, L"EdgechatNotify") == 0) {
+      wcscmp(title, L"ToneChatNotify") == 0) {
     return TRUE;
   }
   RECT rc = {};
@@ -960,7 +960,7 @@ void ShowQqPopup(int64_t room_id, const std::string& kind,
   DWORD ex_style =
       WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
   HWND hwnd = CreateWindowExW(
-      ex_style, kPopupClassName, L"Edgechat", WS_POPUP, 0, 0, ScalePx(360),
+      ex_style, kPopupClassName, L"ToneChat", WS_POPUP, 0, 0, ScalePx(360),
       ScalePx(104), nullptr, nullptr, GetModuleHandleW(nullptr), card);
   if (!hwnd) {
     delete card;
@@ -1182,7 +1182,7 @@ void HandleMethodCallInner(
                                         IMAGE_ICON, 0, 0, LR_DEFAULTSIZE));
       g_nid.hIcon = g_base_icon;
     }
-    EnsureTrayIcon(L"Edgechat");
+    EnsureTrayIcon(L"ToneChat");
     result->Success(flutter::EncodableValue(true));
     return;
   }
@@ -1367,7 +1367,7 @@ void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger) 
                    IMAGE_ICON, 0, 0, LR_DEFAULTSIZE));
   }
   g_nid.hIcon = g_base_icon;
-  EnsureTrayIcon(L"Edgechat");
+  EnsureTrayIcon(L"ToneChat");
 }
 
 bool NativeIntegrationHandleMessage(HWND hwnd, UINT message, WPARAM wparam,

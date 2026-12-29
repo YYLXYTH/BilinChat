@@ -6,7 +6,7 @@ defineProps({
   },
   siteName: {
     type: String,
-    default: 'Edgechat'
+    default: 'ToneChat'
   },
   message: {
     type: String,

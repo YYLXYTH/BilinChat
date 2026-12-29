@@ -27,7 +27,7 @@ const state = reactive({
 	token: getStoredToken(),
 	session: null,
 	site: {
-		siteName: 'Edgechat',
+		siteName: 'ToneChat',
 		siteIconUrl: '',
 		allowPublicRegister: false,
 		bootstrapRequired: false,
@@ -52,7 +52,7 @@ function clearAuthState() {
 }
 
 function applySiteMetadata(site) {
-	const siteName = String(site?.siteName || 'Edgechat').trim() || 'Edgechat';
+	const siteName = String(site?.siteName || 'ToneChat').trim() || 'ToneChat';
 	const siteIconUrl = String(site?.siteIconUrl || '').trim();
 	document.title = siteName;
 
@@ -158,7 +158,7 @@ function setSite(site) {
 	state.site = {
 		...state.site,
 		...site,
-		siteName: String(site?.siteName || 'Edgechat').trim() || 'Edgechat',
+		siteName: String(site?.siteName || 'ToneChat').trim() || 'ToneChat',
 		siteIconUrl: String(site?.siteIconUrl || '').trim(),
 		allowPublicRegister,
 		bootstrapRequired,

@@ -75,7 +75,7 @@ const uploadsEnabled = computed(() => features.value.uploads !== false);
 const maxMessageLength = computed(() =>
 	Math.max(1, Number(features.value.maxMessageLength || 4000))
 );
-const siteName = computed(() => store.site?.siteName || 'Edgechat');
+const siteName = computed(() => store.site?.siteName || 'ToneChat');
 const siteIconUrl = computed(() => store.site?.siteIconUrl || '');
 const lastRoomStorageKey = computed(
 	() => `edgechat.lastRoom.${Number(session.value?.userId || 0) || 'guest'}`
@@ -826,7 +826,7 @@ function handleFirstUserGesture(event) {
 }
 
 function applyDocumentTitle() {
-	const base = store.site?.siteName || 'Edgechat';
+	const base = store.site?.siteName || 'ToneChat';
 	const total = Number(unreadTotal.value || 0);
 	const hidden = typeof document !== 'undefined' && document.hidden;
 	if (total > 0 && hidden) {

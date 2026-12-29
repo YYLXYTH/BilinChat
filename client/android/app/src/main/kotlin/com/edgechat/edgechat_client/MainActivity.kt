@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
-private const val TAG = "EdgechatNative"
+private const val TAG = "ToneChatNative"
 private const val NATIVE_PREFS = "edgechat_native"
 private const val CHANNEL_SERVICE = "foreground_service"
 private const val CHANNEL_MESSAGES = "messages"
@@ -73,14 +73,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        EdgechatForegroundService.isActivityForeground = true
+        ToneChatForegroundService.isActivityForeground = true
         val delay = if (!firstResumeHandled) 1000L else 150L
         firstResumeHandled = true
         dispatchPendingNotificationTap(intent, delayMs = delay)
     }
 
     override fun onPause() {
-        EdgechatForegroundService.isActivityForeground = false
+        ToneChatForegroundService.isActivityForeground = false
         super.onPause()
     }
 
@@ -114,7 +114,7 @@ class MainActivity : FlutterActivity() {
     private fun handlePlatformCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "startEdgechatService" -> {
+                "startToneChatService" -> {
                     val serverUrl = call.argument<String>("serverUrl") ?: ""
                     val token = call.argument<String>("token") ?: ""
                     val deviceId = call.argument<String>("deviceId") ?: ""
@@ -126,9 +126,9 @@ class MainActivity : FlutterActivity() {
                         .apply()
                     val serviceIntent = Intent(
                         this,
-                        EdgechatForegroundService::class.java
+                        ToneChatForegroundService::class.java
                     ).apply {
-                        action = EdgechatForegroundService.ACTION_START
+                        action = ToneChatForegroundService.ACTION_START
                         putExtra("serverUrl", serverUrl)
                         putExtra("token", token)
                         putExtra("deviceId", deviceId)
@@ -136,21 +136,21 @@ class MainActivity : FlutterActivity() {
                     startForegroundService(serviceIntent)
                     result.success(true)
                 }
-                "stopEdgechatService" -> {
+                "stopToneChatService" -> {
                     val stopIntent = Intent(
                         this,
-                        EdgechatForegroundService::class.java
-                    ).apply { action = EdgechatForegroundService.ACTION_STOP }
+                        ToneChatForegroundService::class.java
+                    ).apply { action = ToneChatForegroundService.ACTION_STOP }
                     try {
                         startService(stopIntent)
                     } catch (e: Exception) {
                         Log.w(TAG, "stop service via intent failed: ${e.message}")
                     }
-                    stopService(Intent(this, EdgechatForegroundService::class.java))
+                    stopService(Intent(this, ToneChatForegroundService::class.java))
                     result.success(null)
                 }
-                "isEdgechatServiceRunning" -> {
-                    result.success(EdgechatForegroundService.isRunning)
+                "isToneChatServiceRunning" -> {
+                    result.success(ToneChatForegroundService.isRunning)
                 }
                 "syncNotificationFilters" -> {
                     val selfUserId = (call.argument<Number>("selfUserId")?.toLong() ?: 0L)
@@ -325,14 +325,14 @@ class MainActivity : FlutterActivity() {
 }
 
 /**
- * Foreground service that keeps the Edgechat user-inbox WebSocket alive in the
+ * Foreground service that keeps the ToneChat user-inbox WebSocket alive in the
  * background, even after the Activity is swiped away from recents.
  *
  * Notification dedup: when MainActivity is foreground, Dart UI handles incoming
  * messages and local notifications; the service only posts notifications while
  * the Activity is in the background / destroyed.
  */
-class EdgechatForegroundService : Service() {
+class ToneChatForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.edgechat.edgechat_client.action.START"
         const val ACTION_STOP = "com.edgechat.edgechat_client.action.STOP"
@@ -496,7 +496,7 @@ class EdgechatForegroundService : Service() {
                 reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(30000L)
             }
             isRunning = false
-        }, "EdgechatInboxSupervisor")
+        }, "ToneChatInboxSupervisor")
         thread.isDaemon = true
         workerThread = thread
         thread.start()
@@ -506,7 +506,7 @@ class EdgechatForegroundService : Service() {
         stopHeartbeat()
         if (scheduler == null || scheduler?.isShutdown == true) {
             scheduler = Executors.newSingleThreadScheduledExecutor { r ->
-                Thread(r, "EdgechatHeartbeat")
+                Thread(r, "ToneChatHeartbeat")
             }
         }
         heartbeatFuture = scheduler?.scheduleWithFixedDelay({
@@ -586,7 +586,7 @@ class EdgechatForegroundService : Service() {
             val senderName = msg.optJSONObject("sender")
                 ?.optString("displayName", "") ?: ""
             val title = roomName.ifBlank {
-                if (senderName.isNotBlank()) senderName else "Edgechat"
+                if (senderName.isNotBlank()) senderName else "ToneChat"
             }
 
             // Honor room-level notify_mode = mention when known via SharedPreferences
@@ -645,7 +645,7 @@ class EdgechatForegroundService : Service() {
         val pending = buildMainActivityPendingIntent(0, "public", 0, false)
         return Notification.Builder(this, CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Edgechat 正在保持连接")
+            .setContentTitle("ToneChat 正在保持连接")
             .setContentText("后台实时消息接收中")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -701,7 +701,7 @@ class EdgechatForegroundService : Service() {
             val pending = buildMainActivityPendingIntent(0, "public", 987654, false)
             val notification = Notification.Builder(this, CHANNEL_MESSAGES)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Edgechat 后台连接已达系统时限")
+                .setContentTitle("ToneChat 后台连接已达系统时限")
                 .setContentText("点击重新连接并保持后台在线")
                 .setStyle(
                     Notification.BigTextStyle().bigText(
@@ -1066,9 +1066,9 @@ class BootReceiver : BroadcastReceiver() {
         try {
             val serviceIntent = Intent(
                 context,
-                EdgechatForegroundService::class.java
+                ToneChatForegroundService::class.java
             ).apply {
-                this.action = EdgechatForegroundService.ACTION_START
+                this.action = ToneChatForegroundService.ACTION_START
             }
             context.startForegroundService(serviceIntent)
         } catch (e: Exception) {

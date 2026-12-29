@@ -1,10 +1,11 @@
-# Edgechat
+# ToneChat · 通
 
+> **ToneChat**（中文名「通」，取自“心有灵犀一点通”）—— 让每一次沟通同频。  
 > 作者：YYLXYTH
 >
 > 本项目基于 [aozorae/Edgechat](https://github.com/aozorae/Edgechat) 改造，遵循 GPL-3.0-or-later 协议（详见 [LICENSE](LICENSE)）。
 
-Edgechat 是一个部署在 Cloudflare 上的即时通讯系统，包含：
+ToneChat 是一个部署在 Cloudflare 上的即时通讯系统，包含：
 
 - `web_and_workers/`：Vue 3 + Vite 前端、Cloudflare Workers + Hono 后端、D1 数据库与 Durable Objects 实时层
 - `client/`：纯 Dart / Flutter 原生客户端（Windows、Linux、Android）

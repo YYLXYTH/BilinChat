@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Schema-aware D1 migration runner for Edgechat.
+ * Schema-aware D1 migration runner for ToneChat.
  *
  * Usage:
  *   node scripts/migrate-d1.mjs --local

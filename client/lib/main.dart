@@ -35,12 +35,12 @@ Future<void> main(List<String> args) async {
   // platform channel or storage initialization. The controller starts in its
   // uninitialized state and the app shows a splash until [init] completes.
   final controller = AppController();
-  runApp(EdgechatApp(controller: controller, startHidden: startHidden));
+  runApp(ToneChatApp(controller: controller, startHidden: startHidden));
 
   try {
     await _initializeApp(controller, startHidden: startHidden);
   } catch (e, st) {
-    debugPrint('Edgechat initialization failed: $e\n$st');
+    debugPrint('ToneChat initialization failed: $e\n$st');
   }
 }
 
@@ -57,7 +57,7 @@ Future<void> _initializeApp(
         size: Size(1280, 800),
         minimumSize: Size(960, 640),
         center: true,
-        title: 'Edgechat',
+        title: 'ToneChat',
         titleBarStyle: TitleBarStyle.normal,
       );
       await windowManager.waitUntilReadyToShow(windowOptions, () async {
@@ -67,7 +67,7 @@ Future<void> _initializeApp(
         }
       });
     } catch (e, st) {
-      debugPrint('Edgechat window initialization failed: $e\n$st');
+      debugPrint('ToneChat window initialization failed: $e\n$st');
     }
   }
 
@@ -168,13 +168,13 @@ Future<void> _initializeApp(
     // minimized.
     await PlatformBridge.instance.setupDesktop();
   } catch (e, st) {
-    debugPrint('Edgechat platform bridge initialization failed: $e\n$st');
+    debugPrint('ToneChat platform bridge initialization failed: $e\n$st');
   }
 
   try {
     await controller.init();
   } catch (e, st) {
-    debugPrint('Edgechat controller initialization failed: $e\n$st');
+    debugPrint('ToneChat controller initialization failed: $e\n$st');
   }
   unawaited(consumePendingPopupTarget());
   unawaited(PlatformBridge.instance.setCloseToTray(controller.minimizeOnClose));
@@ -184,8 +184,8 @@ Future<void> _initializeApp(
   });
 }
 
-class EdgechatApp extends StatefulWidget {
-  const EdgechatApp({
+class ToneChatApp extends StatefulWidget {
+  const ToneChatApp({
     super.key,
     required this.controller,
     this.startHidden = false,
@@ -195,10 +195,10 @@ class EdgechatApp extends StatefulWidget {
   final bool startHidden;
 
   @override
-  State<EdgechatApp> createState() => _EdgechatAppState();
+  State<ToneChatApp> createState() => _ToneChatAppState();
 }
 
-class _EdgechatAppState extends State<EdgechatApp> {
+class _ToneChatAppState extends State<ToneChatApp> {
   @override
   void dispose() {
     widget.controller.dispose();
@@ -215,7 +215,7 @@ class _EdgechatAppState extends State<EdgechatApp> {
           key: ValueKey(controller.runtimeType),
           navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
-          title: 'Edgechat',
+          title: 'ToneChat',
           theme: buildLightTheme(),
           darkTheme: buildDarkTheme(),
           themeMode: controller.themeMode,
@@ -233,7 +233,7 @@ class _EdgechatAppState extends State<EdgechatApp> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Edgechat',
+                          'ToneChat',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,

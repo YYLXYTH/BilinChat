@@ -3,7 +3,7 @@ chcp 65001 > nul
 setlocal enabledelayedexpansion
 
 echo ======================================
-echo Edgechat Local Dev Environment
+echo ToneChat Local Dev Environment
 echo ======================================
 echo.
 
@@ -47,14 +47,14 @@ REM Step 5: Start dev servers
 echo [5/5] Starting dev servers...
 
 REM Start wrangler dev in a separate window
-start "Edgechat-Worker" cmd /c "npx wrangler dev --port 8787"
+start "ToneChat-Worker" cmd /c "npx wrangler dev --port 8787"
 
 REM Wait for wrangler to start
 timeout /t 4 /nobreak > nul
 
 echo.
 echo ======================================
-echo  Edgechat Local Dev is Ready
+echo  ToneChat Local Dev is Ready
 echo ======================================
 echo.
 echo  ^>^> Admin Account
@@ -73,6 +73,6 @@ REM Start vite dev in current window (frontend with HMR)
 call npx vite --config frontend/vite.config.js
 
 REM Cleanup: kill wrangler when vite exits
-taskkill /f /fi "WINDOWTITLE eq Edgechat-Worker" > nul 2>&1
+taskkill /f /fi "WINDOWTITLE eq ToneChat-Worker" > nul 2>&1
 
 endlocal

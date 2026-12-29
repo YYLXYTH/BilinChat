@@ -269,7 +269,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget _brand(FlatColors flat, int tab) {
     final c = widget.controller;
     final siteName = c.site.siteName.trim().isEmpty
-        ? 'Edgechat'
+        ? 'ToneChat'
         : c.site.siteName.trim();
     // Empty values and SVG icons fall back to the bundled brand logo, so always
     // render through ShellBrandMark.
@@ -489,7 +489,7 @@ class _LoginPageState extends State<LoginPage> {
       ),
       alignment: Alignment.center,
       child: Text(
-        'Edgechat · 团队沟通',
+        'ToneChat · 团队沟通',
         style: TextStyle(fontSize: 12, color: flat.textMuted, height: 1.4),
       ),
     );

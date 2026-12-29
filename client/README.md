@@ -1,8 +1,8 @@
-# Edgechat Flutter 原生客户端
+# ToneChat Flutter 原生客户端
 
 > 作者：YYLXYTH · 本项目基于 [aozorae/Edgechat](https://github.com/aozorae/Edgechat) 改造，遵循 GPL-3.0-or-later 协议。
 
-纯 Dart / Flutter 原生实现的 Edgechat 客户端（API v2），不使用 WebView / WebView2 / WebKitGTK / Electron / Tauri，不嵌入任何 Web 前端页面；不使用任何离线推送（忽略 `push` / `pushAllowedHosts` / `pushTopicMinLength`，不调用 `/api/push/*`）。
+纯 Dart / Flutter 原生实现的 ToneChat 客户端（API v2），不使用 WebView / WebView2 / WebKitGTK / Electron / Tauri，不嵌入任何 Web 前端页面；不使用任何离线推送（忽略 `push` / `pushAllowedHosts` / `pushTopicMinLength`，不调用 `/api/push/*`）。
 
 ## 支持平台与目标
 
@@ -231,7 +231,7 @@ flutter build linux --release
 
 ## 服务器地址规则
 
-- 服务器地址即 Edgechat Web 部署地址，所有 REST、`/files/...` 和 WebSocket（http→ws、https→wss）均相对该地址拼接。
+- 服务器地址即 ToneChat Web 部署地址，所有 REST、`/files/...` 和 WebSocket（http→ws、https→wss）均相对该地址拼接。
 - **仅两种情况显示地址输入页**：
   1. 首次打开且本地未保存过 `serverUrl`；
   2. 用户在登录页或设置页主动点击「切换服务器」。
@@ -250,7 +250,7 @@ flutter build linux --release
 
 采用 **用户主动开启的前台服务 + 后台收件箱 WebSocket + 本地通知 + 系统省电白名单引导**（无任何 ntfy/UnifiedPush/FCM 离线推送）：
 
-1. **前台服务**：`EdgechatForegroundService` 常驻低重要性通知「Edgechat 正在保持连接」，点击回应用；`START_STICKY`、`stopWithTask=false`，声明 `foregroundServiceType="dataSync"`。用户可在设置页「后台常驻连接」随时关闭。
+1. **前台服务**：`ToneChatForegroundService` 常驻低重要性通知「ToneChat 正在保持连接」，点击回应用；`START_STICKY`、`stopWithTask=false`，声明 `foregroundServiceType="dataSync"`。用户可在设置页「后台常驻连接」随时关闭。
 2. **后台连接**：Service 内用原生 Kotlin `java.net.Socket`/`SSLSocket` 自实现最小 RFC6455 WebSocket 客户端（无额外 Gradle 依赖、不依赖插件 isolate，强制 HTTPS 主机名校验，携带 `Authorization: Bearer <token>` 与 `deviceId`）连接 `/api/ws/inbox`（25s 心跳、1s→30s 指数退避加抖动重连、`ConnectivityManager.NetworkCallback` 网络恢复立即重连）。Activity 前台存活时 Service 跳过本地通知避免与 Dart 重复弹窗；Activity 从最近任务划掉或销毁后，Service 继续收消息并直接发本地高重要性通知（读取本地偏好尊重通知总开关与按会话静音、消息 ID 去重）。点击通知带 `roomId`/`kind` 回传 Dart 跳转会话。
 3. **开机恢复**：`BootReceiver` 接收 `BOOT_COMPLETED`，仅当用户开启「开机自启」（保存在应用私有 `edgechat_native` SharedPreferences 的 `auto_start`）时 `try { startForegroundService(...) } catch {}`，不弹界面；失败静默不崩溃。注意 **Android 15+ 限制开机后直接启动 `dataSync` 类型前台服务**，部分设备开机自启需在用户解锁/放宽电池限制或允许自启动后生效。
 4. **保活引导页（设置 → 后台常驻与保活引导）**：显示后台常驻开关与服务运行状态、通知权限请求与系统通知设置跳转、电池优化白名单状态与「忽略电池优化」确认页跳转（`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，不静默申请）、小米/华为荣耀/OPPO/vivo/三星自启动跳转尝试与中文分步指引。
@@ -264,7 +264,7 @@ flutter build linux --release
 
 ## Windows 悬浮通知与系统托盘实现
 
-Windows 系统托盘、关闭到托盘拦截、注册表开机自启（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Edgechat`）、单实例互斥、提示音（Win32 `PlaySoundW` 播放打包的 `assets/notification.wav`）与右下角桌面悬浮通知均在 `windows/runner` 中以最小 Win32 C++ 集成（任务规范允许的范围），没有引入额外 C++/Rust 业务工程或 WebView。
+Windows 系统托盘、关闭到托盘拦截、注册表开机自启（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ToneChat`）、单实例互斥、提示音（Win32 `PlaySoundW` 播放打包的 `assets/notification.wav`）与右下角桌面悬浮通知均在 `windows/runner` 中以最小 Win32 C++ 集成（任务规范允许的范围），没有引入额外 C++/Rust 业务工程或 WebView。
 
 桌面悬浮通知（2026-12-26 起）：不再使用 GDI 自绘卡片。主进程 `showNotification` 通过 C++ `SpawnPopupWindow` 启动同一 exe 的轻量 `--notify-popup <roomId> <kind> <b64 title> <b64 body>` 子进程；子进程跳过单实例锁与托盘，由 `windows/runner/main.cpp` 创建 `WS_POPUP + WS_EX_TOOLWINDOW + WS_EX_TOPMOST` 独立窗口（任务栏不显示、右下角定位、DWM 圆角），Dart 侧 `NotificationPopupApp`（`lib/src/ui/notification_popup.dart`）使用真实 `assets/icon.png` 渲染标题/正文，约 4.5 秒自动关闭；点击卡片通过 C++ `activateMainWindow` 激活主窗口并写入临时目标文件，主进程在 `windowFocus/windowShown/启动后` 调用 `consumePopupTarget()` 读取并跳转会话。Android 消息通知保持原有本地通知/前台服务逻辑不变；Linux 仍走原通知路径。提示音由 C++ `PlaySoundW` 播放打包的 `assets/notification.wav`，缺失时回退系统提示音。
 
@@ -289,11 +289,11 @@ Windows 系统托盘、关闭到托盘拦截、注册表开机自启（`HKCU\Sof
 - **依赖**：`dart pub get` 成功（103 个依赖）。
 - **静态分析**：`dart analyze lib/src/core lib/src/state lib/src/ui lib/src/platform lib test --no-fatal-warnings` **成功完成，0 error、0 warning**（剩余 49 条均为 info 级提示，如 Flutter 3.50 对 `package:flutter/material.dart` 的弃用提示、lint 建议等）。整包默认路径的 `dart analyze` 在本机沙箱/中文路径下曾出现 analysis server 超时（exit 124），分目录/文件参数方式稳定完成。
 - **单元测试（真实通过）**：在主工程直接执行 `flutter test` 通过 **10/10**（`00:00 +10: All tests passed!`，`test/core_test.dart` 覆盖服务器地址规范化、消息去重/乐观收敛、实时事件不推进同步游标/分页推进游标、未读与静音/通知抑制规则、5 分钟消息合并分组、邀请链接解析）。
-- **Windows 构建（MinGW-w64 兜底，真实产包并启动）**：本机无 Visual Studio/MSVC，官方 `flutter build windows --release` 与 `flutter run -d windows` 会报 `Unable to find suitable Visual Studio toolchain`；已按上文「没有 MSVC、只有 MinGW-w64 时」使用 MinGW-w64 GCC 14.2.0（Nuitka 缓存中的 `x86_64-w64-mingw32` 工具链）产出 `build/windows/x64/runner/Release/edgechat_client.exe`（2026-12-26 08:55，1,311,744 字节），并安装 release 引擎 `flutter_windows.dll`、`data/app.so`、`data/icudtl.dat` 与 `data/flutter_assets`（含 Web 端 `logo.svg` 派生的图标与 `new_message.mp3` 转出的提示音）。实机启动 8 秒后进程存活、窗口标题为 `Edgechat`、响应正常，并确认 exe 内嵌图标已更新为 Web Logo。该次重建已包含平台字体修复（Windows `Segoe UI` + `Microsoft YaHei UI` 中文回退、Linux `Noto Sans CJK SC`、Android `Noto Sans CJK`）、统一品牌 Logo 回退（登录/注册页、会话导航栏、空会话水印、管理后台侧栏与站点设置预览）以及 Windows 原生通知弹窗字体改为 `Segoe UI`。尚未做实机交互验证的部分：托盘/悬浮窗点击跳转、双账号实时联调、Linux 与 Android 实机构建。
-- **悬浮通知样式**：已按用户提供的截图改为深灰扁平圆角卡片 `#2B2B2B`（窗口圆角 Region 12px）：左上角 16px 蓝色小应用图标 + 「Edgechat」浅灰小字、右上角 × 关闭热区（38×32）、左侧 48px 圆形头像（6 色确定性色板 + 首字白色粗体）、右侧白色加粗标题 + 单行浅灰正文省略号（`DT_END_ELLIPSIS`），同会话更新原卡片并在标题追加 `(N)` 与右下角 `xN`；无左侧色条/渐变/模糊。已随 MinGW Release 包编入并通过启动冒烟，悬浮窗样式未实机截图验证。
+- **Windows 构建（MinGW-w64 兜底，真实产包并启动）**：本机无 Visual Studio/MSVC，官方 `flutter build windows --release` 与 `flutter run -d windows` 会报 `Unable to find suitable Visual Studio toolchain`；已按上文「没有 MSVC、只有 MinGW-w64 时」使用 MinGW-w64 GCC 14.2.0（Nuitka 缓存中的 `x86_64-w64-mingw32` 工具链）产出 `build/windows/x64/runner/Release/edgechat_client.exe`（2026-12-26 08:55，1,311,744 字节），并安装 release 引擎 `flutter_windows.dll`、`data/app.so`、`data/icudtl.dat` 与 `data/flutter_assets`（含 Web 端 `logo.svg` 派生的图标与 `new_message.mp3` 转出的提示音）。实机启动 8 秒后进程存活、窗口标题为 `ToneChat`、响应正常，并确认 exe 内嵌图标已更新为 Web Logo。该次重建已包含平台字体修复（Windows `Segoe UI` + `Microsoft YaHei UI` 中文回退、Linux `Noto Sans CJK SC`、Android `Noto Sans CJK`）、统一品牌 Logo 回退（登录/注册页、会话导航栏、空会话水印、管理后台侧栏与站点设置预览）以及 Windows 原生通知弹窗字体改为 `Segoe UI`。尚未做实机交互验证的部分：托盘/悬浮窗点击跳转、双账号实时联调、Linux 与 Android 实机构建。
+- **悬浮通知样式**：已按用户提供的截图改为深灰扁平圆角卡片 `#2B2B2B`（窗口圆角 Region 12px）：左上角 16px 蓝色小应用图标 + 「ToneChat」浅灰小字、右上角 × 关闭热区（38×32）、左侧 48px 圆形头像（6 色确定性色板 + 首字白色粗体）、右侧白色加粗标题 + 单行浅灰正文省略号（`DT_END_ELLIPSIS`），同会话更新原卡片并在标题追加 `(N)` 与右下角 `xN`；无左侧色条/渐变/模糊。已随 MinGW Release 包编入并通过启动冒烟，悬浮窗样式未实机截图验证。
 - **原生细节**：修复了 `native_integration.cpp` 中 `MethodChannel` 构造第三参数需取地址 `&StandardMethodCodec::GetInstance()` 的编译错误（MSVC 与 GCC 均要求指针）。
 - **后端接口补齐**：已在用户授权下修改 `web_and_workers/worker/src/{db.js,api/admin.js,api/dm.js}` 并实测通过（见上文接口缺口章节），同步更新了 `web_and_workers/CLIENT_API.md` 第 10 节；`client/lib/src/core/api_client.dart` 新增 `deleteAdminDm`，`admin_page.dart` 删除私信改走 `/api/admin/dms/:id`。
-- **Android**：Debug APK 已真实构建成功（`gradlew.bat --no-daemon assembleDebug`，BUILD SUCCESSFUL，350 个任务）；产物 `build/app/outputs/flutter-apk/app-debug.apk`（与 `build/app/outputs/apk/debug/app-debug.apk` 内容相同，约 189 MB，含 `arm64-v8a`/`armeabi-v7a`/`x86_64`），`aapt2` 校验包名 `com.edgechat.edgechat_client`、`minSdkVersion=26`（Android 8.0+）、`targetSdkVersion=36`、`compileSdkVersion=36`。构建过程中修复了 `EdgechatForegroundService` 缺少 `onBind` 实现、`flutter_local_notifications` 需要 core library desugaring、`file_picker` 等插件 compileSdk 过低，以及跳过 Android 无用的 `cnativeapi` 原生构建 hook。Release APK 也已真实构建成功（`gradlew.bat --no-daemon assembleRelease`，BUILD SUCCESSFUL in 14m 38s，464 个任务），产物 `build/app/outputs/flutter-apk/app-release.apk`（与 `build/app/outputs/apk/release/app-release.apk` 相同，约 89.6 MB，含三 ABI），`apksigner verify` 通过（v2 签名，签名证书为 Android Debug，正式分发需换自有 keystore）。未做真机安装/运行验证。
+- **Android**：Debug APK 已真实构建成功（`gradlew.bat --no-daemon assembleDebug`，BUILD SUCCESSFUL，350 个任务）；产物 `build/app/outputs/flutter-apk/app-debug.apk`（与 `build/app/outputs/apk/debug/app-debug.apk` 内容相同，约 189 MB，含 `arm64-v8a`/`armeabi-v7a`/`x86_64`），`aapt2` 校验包名 `com.edgechat.edgechat_client`、`minSdkVersion=26`（Android 8.0+）、`targetSdkVersion=36`、`compileSdkVersion=36`。构建过程中修复了 `ToneChatForegroundService` 缺少 `onBind` 实现、`flutter_local_notifications` 需要 core library desugaring、`file_picker` 等插件 compileSdk 过低，以及跳过 Android 无用的 `cnativeapi` 原生构建 hook。Release APK 也已真实构建成功（`gradlew.bat --no-daemon assembleRelease`，BUILD SUCCESSFUL in 14m 38s，464 个任务），产物 `build/app/outputs/flutter-apk/app-release.apk`（与 `build/app/outputs/apk/release/app-release.apk` 相同，约 89.6 MB，含三 ABI），`apksigner verify` 通过（v2 签名，签名证书为 Android Debug，正式分发需换自有 keystore）。未做真机安装/运行验证。
 - **Linux**：未在 Linux 上构建或运行验证；依赖与构建命令见上文。
 - **代码来源说明**：多模块由并行 SubAgent 分工编写后汇总，Dart 侧 `dart analyze` 0 error 且核心逻辑测试 10/10 通过；Android Kotlin 与 Linux 端尚未经编译器/运行期验证。
 - 原生 agent 已说明的已知取舍：Windows 悬浮通知卡片为保证自动消失与句柄清理采用即时显示（无滑入/淡出动画）；Android 15+ 对 `BOOT_COMPLETED` 启动 `dataSync` 前台服务有限制。

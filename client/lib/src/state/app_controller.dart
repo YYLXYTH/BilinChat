@@ -1033,7 +1033,7 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     // The tray "quit" action may dispose the controller before the widget tree
-    // tears down (and EdgechatAppState.dispose disposes it again); keep this
+    // tears down (and ToneChatAppState.dispose disposes it again); keep this
     // idempotent so ChangeNotifier.dispose is never called twice.
     if (_disposed) return;
     _disposed = true;

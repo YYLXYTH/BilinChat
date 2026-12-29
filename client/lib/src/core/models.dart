@@ -1,4 +1,4 @@
-// Shared immutable data models aligned with Edgechat API v2 (CLIENT_API.md).
+// Shared immutable data models aligned with ToneChat API v2 (CLIENT_API.md).
 // Pure Dart: safe to import from unit tests without Flutter bindings.
 
 enum MessageSendStatus { sent, sending, failed }
@@ -907,7 +907,7 @@ class SiteInfo {
   final SiteFeatures features;
 
   const SiteInfo({
-    this.siteName = 'Edgechat',
+    this.siteName = 'ToneChat',
     this.siteIconUrl = '',
     this.allowPublicRegister = false,
     this.features = const SiteFeatures(),
@@ -916,7 +916,7 @@ class SiteInfo {
   factory SiteInfo.fromJson(Map<String, dynamic>? j) {
     final s = (j?['site'] is Map) ? Map<String, dynamic>.from(j!['site'] as Map) : (j ?? const <String, dynamic>{});
     return SiteInfo(
-      siteName: _asStr(s['siteName'], 'Edgechat'),
+      siteName: _asStr(s['siteName'], 'ToneChat'),
       siteIconUrl: _asStr(s['siteIconUrl']),
       allowPublicRegister: _asBool(s['allowPublicRegister']),
       features: SiteFeatures.fromJson(

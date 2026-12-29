@@ -789,7 +789,7 @@ async function changePassword() {
 				</div>
 
 				<p class="settings-note">
-					网页通知仅在 Edgechat 于浏览器标签页中打开时生效，关闭页面后将无法收到桌面提醒。
+					网页通知仅在 ToneChat 于浏览器标签页中打开时生效，关闭页面后将无法收到桌面提醒。
 				</p>
 			</section>
 
