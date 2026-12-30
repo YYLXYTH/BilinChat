@@ -3,7 +3,7 @@ chcp 65001 > nul
 setlocal enabledelayedexpansion
 
 echo ======================================
-echo ToneChat Local Dev Environment
+echo BilinChat Local Dev Environment
 echo ======================================
 echo.
 
@@ -33,11 +33,11 @@ if errorlevel 1 (
 
 REM Step 4: Create admin user
 echo [4/5] Creating admin user...
-set TONECHAT_ADMIN_USERNAME=admin
-set TONECHAT_ADMIN_PASSWORD=admin
-set TONECHAT_ADMIN_DISPLAY_NAME=Administrator
+set BILINCHAT_ADMIN_USERNAME=admin
+set BILINCHAT_ADMIN_PASSWORD=admin
+set BILINCHAT_ADMIN_DISPLAY_NAME=Administrator
 call node .github/scripts/generate-admin-bootstrap-sql.mjs
-call npx wrangler d1 execute cfchat-db --local --file=.tmp/tonechat-admin-upsert.sql
+call npx wrangler d1 execute bilinchat-db --local --file=.tmp/bilinchat-admin-upsert.sql
 if errorlevel 1 (
     echo Failed to create admin user
     exit /b 1
@@ -47,14 +47,14 @@ REM Step 5: Start dev servers
 echo [5/5] Starting dev servers...
 
 REM Start wrangler dev in a separate window
-start "ToneChat-Worker" cmd /c "npx wrangler dev --port 8787"
+start "BilinChat-Worker" cmd /c "npx wrangler dev --port 8787"
 
 REM Wait for wrangler to start
 timeout /t 4 /nobreak > nul
 
 echo.
 echo ======================================
-echo  ToneChat Local Dev is Ready
+echo  BilinChat Local Dev is Ready
 echo ======================================
 echo.
 echo  ^>^> Admin Account
@@ -73,6 +73,6 @@ REM Start vite dev in current window (frontend with HMR)
 call npx vite --config frontend/vite.config.js
 
 REM Cleanup: kill wrangler when vite exits
-taskkill /f /fi "WINDOWTITLE eq ToneChat-Worker" > nul 2>&1
+taskkill /f /fi "WINDOWTITLE eq BilinChat-Worker" > nul 2>&1
 
 endlocal

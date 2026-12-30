@@ -1,10 +1,6 @@
-export const PRIMARY_AUTH_KEY = 'tonechat.token';
-export const LEGACY_AUTH_KEY = 'cfchat.token';
-export const REMEMBER_LOGIN_KEY = 'tonechat.remember';
-export const AUTH_INVALID_EVENT = 'tonechat:auth-invalid';
-export const LEGACY_AUTH_INVALID_EVENT = 'cfchat:auth-invalid';
-
-const AUTH_INVALID_EVENTS = [AUTH_INVALID_EVENT, LEGACY_AUTH_INVALID_EVENT];
+export const PRIMARY_AUTH_KEY = 'bilinchat.token';
+export const REMEMBER_LOGIN_KEY = 'bilinchat.remember';
+export const AUTH_INVALID_EVENT = 'bilinchat:auth-invalid';
 
 function canUseLocalStorage() {
   return typeof localStorage !== 'undefined';
@@ -44,19 +40,7 @@ function readTokenFrom(storage) {
   }
 
   try {
-    const primaryToken = storage.getItem(PRIMARY_AUTH_KEY) || '';
-    if (primaryToken) {
-      return primaryToken;
-    }
-
-    const legacyToken = storage.getItem(LEGACY_AUTH_KEY) || '';
-    if (!legacyToken) {
-      return '';
-    }
-
-    storage.setItem(PRIMARY_AUTH_KEY, legacyToken);
-    storage.removeItem(LEGACY_AUTH_KEY);
-    return legacyToken;
+    return storage.getItem(PRIMARY_AUTH_KEY) || '';
   } catch {
     return '';
   }
@@ -69,7 +53,6 @@ function writeTokenTo(storage, token) {
 
   try {
     storage.setItem(PRIMARY_AUTH_KEY, token);
-    storage.removeItem(LEGACY_AUTH_KEY);
   } catch {
     // ignore storage failures
   }
@@ -82,7 +65,6 @@ function clearTokensFrom(storage) {
 
   try {
     storage.removeItem(PRIMARY_AUTH_KEY);
-    storage.removeItem(LEGACY_AUTH_KEY);
   } catch {
     // ignore storage failures
   }
@@ -139,13 +121,11 @@ export function dispatchAuthInvalid(message) {
     return;
   }
 
-  for (const eventName of AUTH_INVALID_EVENTS) {
-    window.dispatchEvent(
-      new CustomEvent(eventName, {
-        detail: { message }
-      })
-    );
-  }
+  window.dispatchEvent(
+    new CustomEvent(AUTH_INVALID_EVENT, {
+      detail: { message }
+    })
+  );
 }
 
 export function addAuthInvalidListener(handler) {
@@ -166,13 +146,9 @@ export function addAuthInvalidListener(handler) {
     handler(event);
   };
 
-  for (const eventName of AUTH_INVALID_EVENTS) {
-    window.addEventListener(eventName, listener);
-  }
+  window.addEventListener(AUTH_INVALID_EVENT, listener);
 
   return () => {
-    for (const eventName of AUTH_INVALID_EVENTS) {
-      window.removeEventListener(eventName, listener);
-    }
+    window.removeEventListener(AUTH_INVALID_EVENT, listener);
   };
 }

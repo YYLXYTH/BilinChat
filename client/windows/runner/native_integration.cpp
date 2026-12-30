@@ -24,11 +24,11 @@
 
 namespace {
 
-constexpr wchar_t kPopupClassName[] = L"ToneChatPopupWindowClass";
-constexpr wchar_t kTrayTipDefault[] = L"ToneChat";
+constexpr wchar_t kPopupClassName[] = L"BilinChatPopupWindowClass";
+constexpr wchar_t kTrayTipDefault[] = L"BilinChat";
 constexpr wchar_t kRunRegSubKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t kRunRegValueName[] = L"ToneChat";
+constexpr wchar_t kRunRegValueName[] = L"BilinChat";
 
 const UINT kMsgTrayIcon = WM_APP + 0x421;
 const UINT kTrayIconId = 1;
@@ -45,6 +45,7 @@ bool g_close_to_tray = true;
 bool g_quitting = false;
 bool g_tray_muted = false;
 bool g_tray_added = false;
+UINT g_taskbar_created_msg = 0;
 bool g_start_hidden = false;
 bool g_popup_process = false;
 int g_last_badge_count = -1;
@@ -194,23 +195,47 @@ int ScalePx(int value) {
   return MulDiv(value, SystemDpi(), 96);
 }
 
-void ShowAndActivateMainWindow() {
-  if (!g_main_hwnd) {
+void ShowAndActivateWindow(HWND hwnd) {
+  if (!hwnd || !IsWindow(hwnd)) {
     return;
   }
-  if (IsIconic(g_main_hwnd)) {
-    ShowWindow(g_main_hwnd, SW_RESTORE);
-  } else {
-    ShowWindow(g_main_hwnd, SW_SHOW);
+  if (IsIconic(hwnd)) {
+    ShowWindow(hwnd, SW_RESTORE);
   }
-  SetForegroundWindow(g_main_hwnd);
+  ShowWindow(hwnd, SW_SHOW);
+  // A process that was hidden in the tray is usually not allowed to steal the
+  // foreground directly (foreground lock). Attach to the foreground thread
+  // for the duration of SetForegroundWindow and fall back to the topmost
+  // toggle trick so restoring from the tray always brings the window forward.
+  HWND foreground = GetForegroundWindow();
+  DWORD foreground_thread =
+      foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+  DWORD self_thread = GetCurrentThreadId();
+  bool attached = false;
+  if (foreground_thread != 0 && foreground_thread != self_thread) {
+    attached = AttachThreadInput(self_thread, foreground_thread, TRUE) != FALSE;
+  }
+  BringWindowToTop(hwnd);
+  if (!SetForegroundWindow(hwnd)) {
+    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetForegroundWindow(hwnd);
+  }
+  if (attached) {
+    AttachThreadInput(self_thread, foreground_thread, FALSE);
+  }
+  SetActiveWindow(hwnd);
 }
+
+void ShowAndActivateMainWindow() { ShowAndActivateWindow(g_main_hwnd); }
 
 void ToggleMainWindowVisibility() {
   if (!g_main_hwnd) {
     return;
   }
-  if (IsWindowVisible(g_main_hwnd)) {
+  if (IsWindowVisible(g_main_hwnd) && !IsIconic(g_main_hwnd)) {
     ShowWindow(g_main_hwnd, SW_HIDE);
     InvokeDart("windowHidden", flutter::EncodableValue(flutter::EncodableMap{}));
   } else {
@@ -389,7 +414,7 @@ void RemoveTrayIcon() {
 
 void ShowBalloonNotification(const std::wstring& title,
                              const std::wstring& body) {
-  EnsureTrayIcon(L"ToneChat");
+  EnsureTrayIcon(L"BilinChat");
   NOTIFYICONDATAW info = g_nid;
   info.cbSize = sizeof(NOTIFYICONDATAW);
   info.uFlags = NIF_INFO | NIF_TIP | NIF_ICON | NIF_MESSAGE;
@@ -506,7 +531,7 @@ void PaintPopup(HWND hwnd, PopupCard* card) {
   DeleteObject(bg_brush);
   SetBkMode(mem_dc, TRANSPARENT);
 
-  // Top bar: real app icon + "ToneChat" label (like the QQ header row).
+  // Top bar: real app icon + "BilinChat" label (like the QQ header row).
   const int bar_icon = ScalePx(16);
   const int bar_x = ScalePx(16);
   const int bar_y = ScalePx(11);
@@ -540,7 +565,7 @@ void PaintPopup(HWND hwnd, PopupCard* card) {
   SetTextColor(mem_dc, RGB(0xb9, 0xbd, 0xc6));
   RECT app_rc = {bar_x + bar_icon + ScalePx(6), ScalePx(6),
                  bar_x + bar_icon + ScalePx(120), ScalePx(32)};
-  DrawTextW(mem_dc, L"ToneChat", -1, &app_rc,
+  DrawTextW(mem_dc, L"BilinChat", -1, &app_rc,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
   // Close "×" at top-right.
@@ -843,7 +868,7 @@ void WritePendingPopupTarget(int64_t room_id, const std::string& kind) {
   if (!len) return;
   std::wstring path = temp;
   if (!path.empty() && path.back() != L'\\') path += L"\\";
-  path += L"tonechat_popup_target.txt";
+  path += L"bilinchat_popup_target.txt";
   const std::string content = kind + ":" + std::to_string(room_id);
   HANDLE file = ::CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -861,7 +886,7 @@ bool ConsumePendingPopupTarget(int64_t* room_id, std::string* kind) {
   if (!len) return false;
   std::wstring path = temp;
   if (!path.empty() && path.back() != L'\\') path += L"\\";
-  path += L"tonechat_popup_target.txt";
+  path += L"bilinchat_popup_target.txt";
   HANDLE file = ::CreateFileW(
       path.c_str(), GENERIC_READ,
       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
@@ -891,8 +916,47 @@ bool ConsumePendingPopupTarget(int64_t* room_id, std::string* kind) {
   return true;
 }
 
+std::wstring GetCurrentExecutablePath() {
+  std::wstring path(MAX_PATH * 2, L'\0');
+  for (;;) {
+    const DWORD len = ::GetModuleFileNameW(
+        nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (len == 0) return std::wstring();
+    if (len < path.size()) {
+      path.resize(len);
+      return path;
+    }
+    if (path.size() >= 32768) return std::wstring();
+    path.resize(path.size() * 2);
+  }
+}
+
+bool GetProcessExecutablePath(DWORD pid, std::wstring* path) {
+  if (!path || pid == 0) return false;
+  HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) return false;
+  std::wstring buffer(MAX_PATH * 2, L'\0');
+  for (;;) {
+    DWORD size = static_cast<DWORD>(buffer.size());
+    if (::QueryFullProcessImageNameW(process, 0, buffer.data(), &size)) {
+      buffer.resize(size);
+      ::CloseHandle(process);
+      *path = buffer;
+      return !path->empty();
+    }
+    if (::GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
+        buffer.size() >= 32768) {
+      break;
+    }
+    buffer.resize(buffer.size() * 2);
+  }
+  ::CloseHandle(process);
+  return false;
+}
+
 struct FindMainWindowState {
   DWORD self_pid = 0;
+  std::wstring self_exe;
   HWND best = nullptr;
   long long best_area = -1;
 };
@@ -901,16 +965,26 @@ BOOL CALLBACK FindMainWindowProc(HWND hwnd, LPARAM lparam) {
   auto* state = reinterpret_cast<FindMainWindowState*>(lparam);
   DWORD pid = 0;
   ::GetWindowThreadProcessId(hwnd, &pid);
-  if (pid == state->self_pid) return TRUE;
+  if (state->self_pid != 0 && pid == state->self_pid) return TRUE;
+  // Only consider windows from the same executable image (another instance of
+  // this app), never another Flutter app using the shared runner class.
+  std::wstring exe;
+  if (state->self_exe.empty() || !GetProcessExecutablePath(pid, &exe)) {
+    return TRUE;
+  }
+  if (::CompareStringOrdinal(exe.c_str(), -1, state->self_exe.c_str(), -1,
+                             TRUE) != CSTR_EQUAL) {
+    return TRUE;
+  }
   wchar_t cls[128] = {};
   ::GetClassNameW(hwnd, cls, 128);
   if (wcscmp(cls, L"FLUTTER_RUNNER_WIN32_WINDOW") != 0) return TRUE;
   // Skip notification-popup processes (they use the same runner class but are
-  // tool windows titled "ToneChatNotify").
+  // tool windows titled "BilinChatNotify").
   if (::GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) return TRUE;
   wchar_t title[128] = {};
   if (::GetWindowTextW(hwnd, title, 128) > 0 &&
-      wcscmp(title, L"ToneChatNotify") == 0) {
+      wcscmp(title, L"BilinChatNotify") == 0) {
     return TRUE;
   }
   RECT rc = {};
@@ -927,6 +1001,7 @@ BOOL CALLBACK FindMainWindowProc(HWND hwnd, LPARAM lparam) {
 void ActivateMainWindowFromPopup() {
   FindMainWindowState state;
   state.self_pid = ::GetCurrentProcessId();
+  state.self_exe = GetCurrentExecutablePath();
   ::EnumWindows(&FindMainWindowProc, reinterpret_cast<LPARAM>(&state));
   if (!state.best) return;
   ::ShowWindow(state.best, ::IsIconic(state.best) ? SW_RESTORE : SW_SHOW);
@@ -960,7 +1035,7 @@ void ShowQqPopup(int64_t room_id, const std::string& kind,
   DWORD ex_style =
       WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
   HWND hwnd = CreateWindowExW(
-      ex_style, kPopupClassName, L"ToneChat", WS_POPUP, 0, 0, ScalePx(360),
+      ex_style, kPopupClassName, L"BilinChat", WS_POPUP, 0, 0, ScalePx(360),
       ScalePx(104), nullptr, nullptr, GetModuleHandleW(nullptr), card);
   if (!hwnd) {
     delete card;
@@ -1007,7 +1082,7 @@ void DestroyAllPopups() {
 // Registry protocol handler & title bar dark mode
 // ---------------------------------------------------------------------------
 
-// Registers the "tonechat://" URL protocol under HKCU for the current user.
+// Registers the "bilinchat://" URL protocol under HKCU for the current user.
 // Failures are best-effort and silently ignored.
 void RegisterCustomProtocol() {
   wchar_t exe[MAX_PATH * 2] = {};
@@ -1017,12 +1092,12 @@ void RegisterCustomProtocol() {
   }
 
   HKEY key = nullptr;
-  if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Classes\\tonechat", 0,
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Classes\\bilinchat", 0,
                       nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) !=
       ERROR_SUCCESS) {
     return;
   }
-  const wchar_t* description = L"URL:ToneChat Protocol";
+  const wchar_t* description = L"URL:BilinChat Protocol";
   RegSetValueExW(key, nullptr, 0, REG_SZ,
                  reinterpret_cast<const BYTE*>(description),
                  static_cast<DWORD>((wcslen(description) + 1) * sizeof(wchar_t)));
@@ -1031,7 +1106,7 @@ void RegisterCustomProtocol() {
   HKEY cmd_key = nullptr;
   if (RegCreateKeyExW(
           HKEY_CURRENT_USER,
-          L"Software\\Classes\\tonechat\\shell\\open\\command", 0, nullptr, 0,
+          L"Software\\Classes\\bilinchat\\shell\\open\\command", 0, nullptr, 0,
           KEY_SET_VALUE, nullptr, &cmd_key, nullptr) != ERROR_SUCCESS) {
     return;
   }
@@ -1175,11 +1250,23 @@ void ShowTrayContextMenu() {
 
   POINT pt = {0, 0};
   GetCursorPos(&pt);
-  SetForegroundWindow(g_main_hwnd);
+  // TrackPopupMenu needs a foreground owner to dismiss correctly; when the
+  // main window is hidden use a temporary helper owner instead.
+  HWND menu_owner = g_main_hwnd;
+  if (!menu_owner || !IsWindowVisible(menu_owner)) {
+    menu_owner = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP,
+                                 0, 0, 0, 0, nullptr, nullptr,
+                                 GetModuleHandleW(nullptr), nullptr);
+  }
+  SetForegroundWindow(menu_owner ? menu_owner : g_main_hwnd);
   const int cmd =
       TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, 0,
-                     g_main_hwnd, nullptr);
-  PostMessageW(g_main_hwnd, WM_NULL, 0, 0);
+                     menu_owner ? menu_owner : g_main_hwnd, nullptr);
+  if (menu_owner && menu_owner != g_main_hwnd) {
+    DestroyWindow(menu_owner);
+  } else {
+    PostMessageW(g_main_hwnd, WM_NULL, 0, 0);
+  }
   DestroyMenu(menu);
 
   switch (cmd) {
@@ -1265,7 +1352,7 @@ void HandleMethodCallInner(
                                         IMAGE_ICON, 0, 0, LR_DEFAULTSIZE));
       g_nid.hIcon = g_base_icon;
     }
-    EnsureTrayIcon(L"ToneChat");
+    EnsureTrayIcon(L"BilinChat");
     result->Success(flutter::EncodableValue(true));
     return;
   }
@@ -1427,6 +1514,18 @@ void HandleMethodCall(
 
 }  // namespace
 
+void NativeActivateExistingMainWindow() {
+  // Used by the single-instance guard: locate the running instance's main
+  // window regardless of its (unread-count) title and restore it from tray.
+  FindMainWindowState state;
+  state.self_pid = 0;
+  state.self_exe = GetCurrentExecutablePath();
+  ::EnumWindows(&FindMainWindowProc, reinterpret_cast<LPARAM>(&state));
+  if (state.best) {
+    ShowAndActivateWindow(state.best);
+  }
+}
+
 void NativeSetStartHidden(bool hidden) { g_start_hidden = hidden; }
 
 bool NativeGetStartHidden() { return g_start_hidden; }
@@ -1435,7 +1534,7 @@ void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger) 
   g_main_hwnd = main_hwnd;
   if (messenger && !g_channel) {
     g_channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-        messenger, "tonechat/platform",
+        messenger, "bilinchat/platform",
         &flutter::StandardMethodCodec::GetInstance());
     g_channel->SetMethodCallHandler(&HandleMethodCall);
   }
@@ -1444,6 +1543,7 @@ void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger) 
     // Notification popup process: no tray icon, no custom notification drawing.
     return;
   }
+  g_taskbar_created_msg = ::RegisterWindowMessageW(L"TaskbarCreated");
   RegisterCustomProtocol();
   ApplyTitleBarTheme(main_hwnd);
   if (!g_base_icon) {
@@ -1452,7 +1552,7 @@ void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger) 
                    IMAGE_ICON, 0, 0, LR_DEFAULTSIZE));
   }
   g_nid.hIcon = g_base_icon;
-  EnsureTrayIcon(L"ToneChat");
+  EnsureTrayIcon(L"BilinChat");
 }
 
 bool NativeIntegrationHandleMessage(HWND hwnd, UINT message, WPARAM wparam,
@@ -1464,8 +1564,46 @@ bool NativeIntegrationHandleMessage(HWND hwnd, UINT message, WPARAM wparam,
     }
     return true;
   }
+  if (g_taskbar_created_msg != 0 && message == g_taskbar_created_msg) {
+    // Explorer restarted: re-register the tray icon so it never disappears.
+    if (!g_popup_process) {
+      g_tray_added = false;
+      g_nid.hWnd = hwnd;
+      g_nid.uID = kTrayIconId;
+      g_nid.uCallbackMessage = kMsgTrayIcon;
+      std::wstring tip = g_nid.szTip[0] ? std::wstring(g_nid.szTip)
+                                         : std::wstring(kTrayTipDefault);
+      EnsureTrayIcon(tip);
+    }
+    return false;
+  }
+  if (message == WM_QUERYENDSESSION) {
+    // Windows is logging off / shutting down: allow the close to proceed.
+    g_quitting = true;
+    return false;
+  }
+  if (message == WM_ENDSESSION) {
+    // If shutdown/logoff was cancelled, keep the app running normally.
+    g_quitting = wparam != FALSE;
+    if (result) {
+      *result = 0;
+    }
+    return true;
+  }
   if (message == WM_CLOSE) {
-    if (!g_popup_process && g_close_to_tray && !g_quitting) {
+    if (g_popup_process) {
+      return false;
+    }
+    if (g_quitting) {
+      // Quit requested from the tray: destroy the window unconditionally so
+      // our tray-hide path (or window_manager's prevent-close) cannot trap it.
+      DestroyWindow(hwnd);
+      if (result) {
+        *result = 0;
+      }
+      return true;
+    }
+    if (g_close_to_tray) {
       ShowWindow(hwnd, SW_HIDE);
       InvokeDart("windowCloseToTray",
                  flutter::EncodableValue(flutter::EncodableMap{}));
@@ -1484,9 +1622,22 @@ bool NativeIntegrationHandleMessage(HWND hwnd, UINT message, WPARAM wparam,
   }
   if (message == WM_SIZE && wparam == SIZE_MINIMIZED) {
     InvokeDart("windowBlur", flutter::EncodableValue(flutter::EncodableMap{}));
+    if (!g_popup_process && !g_quitting) {
+      if (g_close_to_tray) {
+        // Hide completely so no taskbar entry remains; the window stays
+        // iconic and is restored by the tray icon or its menu.
+        ShowWindow(hwnd, SW_HIDE);
+        InvokeDart("windowCloseToTray",
+                   flutter::EncodableValue(flutter::EncodableMap{}));
+      }
+    }
     return false;
   }
   if (message == WM_SHOWWINDOW) {
+    if (!g_popup_process && !g_tray_added && wparam) {
+      // Shell may not have been ready when the window was created; retry.
+      EnsureTrayIcon(L"BilinChat");
+    }
     InvokeDart(wparam ? "windowShown" : "windowHidden",
                flutter::EncodableValue(flutter::EncodableMap{}));
     return false;

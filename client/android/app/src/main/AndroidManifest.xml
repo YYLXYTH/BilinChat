@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
     <application
-        android:label="ToneChat"
+        android:label="BilinChat"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"
@@ -41,18 +41,18 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="tonechat" android:host="register"/>
+                <data android:scheme="bilinchat" android:host="register"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="tonechat" android:host="room"/>
+                <data android:scheme="bilinchat" android:host="room"/>
             </intent-filter>
         </activity>
 
         <service
-            android:name=".ToneChatForegroundService"
+            android:name=".BilinChatForegroundService"
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="remoteMessaging" />

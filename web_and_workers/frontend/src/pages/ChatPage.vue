@@ -27,6 +27,7 @@ import {
 	removeMessageIdsFromCache,
 	removeMessagesUpToId
 } from '../local-cache.js';
+import { confirmDialog } from '../utils/dialog.js';
 import { markRecalledQuotes } from '../utils/quoteRecall.js';
 import {
 	inboxStatus,
@@ -75,10 +76,10 @@ const uploadsEnabled = computed(() => features.value.uploads !== false);
 const maxMessageLength = computed(() =>
 	Math.max(1, Number(features.value.maxMessageLength || 4000))
 );
-const siteName = computed(() => store.site?.siteName || 'ToneChat');
+const siteName = computed(() => store.site?.siteName || 'BilinChat');
 const siteIconUrl = computed(() => store.site?.siteIconUrl || '');
 const lastRoomStorageKey = computed(
-	() => `tonechat.lastRoom.${Number(session.value?.userId || 0) || 'guest'}`
+	() => `bilinchat.lastRoom.${Number(session.value?.userId || 0) || 'guest'}`
 );
 
 let toastTimer = null;
@@ -627,8 +628,15 @@ async function handleRecallMessage(message) {
 			return;
 		}
 	}
-	const prompt = isOwn ? '确认撤回这条消息吗？' : '确认撤回该成员的消息吗？';
-	if (typeof window !== 'undefined' && !window.confirm(prompt)) {
+	const messageText = isOwn ? '确认撤回这条消息吗？' : '确认撤回该成员的消息吗？';
+	if (
+		!(await confirmDialog({
+			title: '撤回消息',
+			message: `${messageText}撤回后所有成员端都会同步移除。`,
+			confirmText: '撤回消息',
+			tone: 'danger'
+		}))
+	) {
 		return;
 	}
 	try {
@@ -826,7 +834,7 @@ function handleFirstUserGesture(event) {
 }
 
 function applyDocumentTitle() {
-	const base = store.site?.siteName || 'ToneChat';
+	const base = store.site?.siteName || 'BilinChat';
 	const total = Number(unreadTotal.value || 0);
 	const hidden = typeof document !== 'undefined' && document.hidden;
 	if (total > 0 && hidden) {
@@ -1000,14 +1008,24 @@ function isEditDirty() {
 	return editingText.value.trim() !== String(target.content || '').trim();
 }
 
-function requestCloseEditModal() {
+async function requestCloseEditModal() {
 	if (!editingMessage.value || editingSaving.value) {
 		return;
 	}
-	if (isEditDirty() && !window.confirm('放弃对消息的修改吗？')) {
+	if (
+		isEditDirty() &&
+		!(await confirmDialog({
+			title: '放弃修改',
+			message: '放弃对消息的修改吗？未保存的内容将会丢失。',
+			confirmText: '放弃修改',
+			tone: 'danger'
+		}))
+	) {
 		return;
 	}
-	editingMessage.value = null;
+	if (!editingSaving.value) {
+		editingMessage.value = null;
+	}
 }
 
 watch(editingMessage, async (message) => {

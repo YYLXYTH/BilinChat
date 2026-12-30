@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to ToneChat are documented in this file.
+All notable changes to BilinChat are documented in this file.
 
 ## [Unreleased]
 

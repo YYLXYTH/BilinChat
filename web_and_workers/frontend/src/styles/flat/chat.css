@@ -3936,40 +3936,6 @@ form.modal-panel__body {
 	justify-content: flex-end;
 }
 
-.msg-essence-btn {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 28px;
-	height: 28px;
-	border-radius: 8px;
-	opacity: 0;
-	color: var(--text-muted);
-	transition: opacity var(--speed-fast) ease, background-color var(--speed-fast) ease, color var(--speed-fast) ease;
-}
-
-.msg-row:hover .msg-essence-btn,
-.msg-essence-btn:focus-visible {
-	opacity: 1;
-}
-
-.msg-essence-btn:hover {
-	background: var(--accent-soft);
-	color: var(--accent);
-}
-
-.msg-essence-btn svg {
-	width: 17px;
-	height: 17px;
-}
-
-@media (hover: none) {
-	.msg-essence-btn {
-		opacity: 0.6;
-	}
-}
-
 .msg-mention {
 	color: var(--accent);
 	font-weight: 500;
@@ -4299,11 +4265,6 @@ form.modal-panel__body {
 	.chat-search-dropdown {
 		width: calc(100% + 42px);
 		min-width: 0;
-	}
-
-	.msg-essence-btn {
-		width: 24px;
-		height: 24px;
 	}
 }
 
@@ -6335,3 +6296,60 @@ form.modal-panel__body {
 }
 
 .msg-edited-tag { font-size: 11px; color: var(--text-secondary); }
+
+/* Mobile touch targets: keep every frequent chat control at least 44px. */
+@media (max-width: 767px), (pointer: coarse) {
+	.composer__tool-btn,
+	.composer__send-caret,
+	.image-viewer__tool,
+	.image-viewer__nav,
+	.rsp-text-btn,
+	.rsp-menu-row,
+	.rsp-danger-btn,
+	.invite-picker__close,
+	.chat-header__title-btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.composer__tool-btn {
+		width: 44px;
+		height: 44px;
+	}
+
+	.composer__send-main,
+	.composer__send-caret {
+		height: 44px;
+	}
+
+	.composer__send-caret {
+		width: 44px;
+	}
+
+	.composer__send-option,
+	.rsp-menu-row {
+		min-height: 44px;
+	}
+
+	.chat-header__title-btn,
+	.invite-picker__close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.image-viewer__nav {
+		width: 44px;
+		height: 44px;
+	}
+
+	.invite-picker__close {
+		width: 44px;
+		height: 44px;
+	}
+
+	.msg-forward-card__more,
+	.rsp-text-btn {
+		padding: 10px 8px;
+	}
+}

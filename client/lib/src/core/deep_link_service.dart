@@ -1,8 +1,8 @@
-/// Pure-Dart parser for ToneChat deep links.
+/// Pure-Dart parser for BilinChat deep links.
 ///
 /// Supported forms:
-/// - `tonechat://register/<token>`
-/// - `tonechat://room/<id>?msg=<id>`
+/// - `bilinchat://register/<token>`
+/// - `bilinchat://room/<id>?msg=<id>`
 /// - `https://<host>/register/<token>`
 /// - `https://<host>/join/<token>`
 /// - `https://<host>/room/<id>?msg=<id>`
@@ -40,12 +40,12 @@ class DeepLinkKind {
 
 const DeepLinkTarget _unknownTarget = DeepLinkTarget();
 
-/// Returns true when [raw] looks like a ToneChat deep link / share URL.
+/// Returns true when [raw] looks like a BilinChat deep link / share URL.
 bool looksLikeDeepLink(String? raw) {
   if (raw == null) return false;
   final text = _clean(raw);
   if (text.isEmpty) return false;
-  if (text.toLowerCase().startsWith('tonechat://')) return true;
+  if (text.toLowerCase().startsWith('bilinchat://')) return true;
   return !parseDeepLink(text).isUnknown;
 }
 
@@ -59,7 +59,7 @@ DeepLinkTarget parseDeepLink(String? raw) {
 
   final scheme = uri.scheme.toLowerCase();
   List<String> segments;
-  if (scheme == 'tonechat') {
+  if (scheme == 'bilinchat') {
     segments = <String>[
       if (uri.host.isNotEmpty) uri.host,
       ...uri.pathSegments,

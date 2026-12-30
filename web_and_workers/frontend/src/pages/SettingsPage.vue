@@ -21,6 +21,7 @@ import { THEME_MODES, setThemeMode, theme } from '../theme.js';
 import { useWebNotifications } from '../useWebNotifications.js';
 import UiAvatar from '../components/ui/Avatar.vue';
 import UiButton from '../components/ui/Button.vue';
+import { confirmDialog } from '../utils/dialog.js';
 
 const router = useRouter();
 const session = computed(() => store.session);
@@ -305,7 +306,15 @@ async function clearSelectedLocalCache() {
   if (types.includes('other') && !cutoff.all) {
     confirmText += '；“其他缓存”仅清理早于所选时间的数据';
   }
-  if (typeof window !== 'undefined' && !window.confirm(confirmText)) {
+  if (
+    !(await confirmDialog({
+      title: '清除本地缓存',
+      message: confirmText,
+      confirmText: '清除缓存',
+      cancelText: '取消',
+      tone: 'danger'
+    }))
+  ) {
     return;
   }
 
@@ -373,10 +382,10 @@ async function clearSelectedLocalCache() {
       if (cutoff.all) {
         await clearSyncMeta(userId);
         try {
-          localStorage.removeItem(`tonechat.drafts.${userId}`);
-          localStorage.removeItem(`tonechat.recentSearches.${userId}`);
-          localStorage.removeItem('tonechat.drafts.guest');
-          localStorage.removeItem('tonechat.recentSearches.guest');
+          localStorage.removeItem(`bilinchat.drafts.${userId}`);
+          localStorage.removeItem(`bilinchat.recentSearches.${userId}`);
+          localStorage.removeItem('bilinchat.drafts.guest');
+          localStorage.removeItem('bilinchat.recentSearches.guest');
         } catch {
           // ignore storage failures
         }
@@ -392,8 +401,8 @@ async function clearSelectedLocalCache() {
         }
         try {
           const keys = [
-            `tonechat.drafts.${userId}`,
-            `tonechat.recentSearches.${userId}`
+            `bilinchat.drafts.${userId}`,
+            `bilinchat.recentSearches.${userId}`
           ];
           for (const key of keys) {
             const raw = localStorage.getItem(key);
@@ -789,7 +798,7 @@ async function changePassword() {
 				</div>
 
 				<p class="settings-note">
-					网页通知仅在 ToneChat 于浏览器标签页中打开时生效，关闭页面后将无法收到桌面提醒。
+					网页通知仅在 BilinChat 于浏览器标签页中打开时生效，关闭页面后将无法收到桌面提醒。
 				</p>
 			</section>
 

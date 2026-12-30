@@ -15,7 +15,7 @@ class PlatformBridge {
   PlatformBridge._();
   static final PlatformBridge instance = PlatformBridge._();
 
-  static const MethodChannel _channel = MethodChannel('tonechat/platform');
+  static const MethodChannel _channel = MethodChannel('bilinchat/platform');
 
   /// Event types emitted to app:
   /// - 'trayOpen', 'trayToggle', 'traySettings', 'trayQuit', 'trayToggleMute'
@@ -31,6 +31,8 @@ class PlatformBridge {
   bool _isLinux = false;
   bool _isWindows = false;
   bool _desktopTrayReady = false;
+  bool _linuxCloseToTray = true;
+  bool _linuxQuitting = false;
 
   Future<void> init({
     required void Function(String action, Map<String, dynamic>? data) onEvent,
@@ -116,7 +118,7 @@ class PlatformBridge {
     if (_isLinux) {
       try {
         await trayManager.setIcon(iconPath);
-        await trayManager.setToolTip('ToneChat');
+        await trayManager.setToolTip('BilinChat');
         trayManager.addListener(_LinuxTrayListener(this));
         await _refreshLinuxMenu(false);
       } catch (_) {}
@@ -179,6 +181,9 @@ class PlatformBridge {
       } catch (_) {}
     } else if (_isLinux) {
       try {
+        if (await windowManager.isMinimized()) {
+          await windowManager.restore();
+        }
         await windowManager.show();
         await windowManager.focus();
       } catch (_) {}
@@ -204,7 +209,11 @@ class PlatformBridge {
       } catch (_) {}
     } else if (_isLinux) {
       try {
-        if (await windowManager.isVisible()) {
+        if (await windowManager.isMinimized()) {
+          await windowManager.restore();
+          await windowManager.show();
+          await windowManager.focus();
+        } else if (await windowManager.isVisible()) {
           await windowManager.hide();
         } else {
           await windowManager.show();
@@ -215,10 +224,20 @@ class PlatformBridge {
   }
 
   Future<void> quitApp() async {
+    if (_isLinux) {
+      _linuxQuitting = true;
+    }
     try {
       await _channel.invokeMethod('quitApp');
     } catch (_) {}
     if (_isLinux) {
+      try {
+        // Allow the GTK delete-event to go through, then tear down and exit.
+        await windowManager.setPreventClose(false);
+      } catch (_) {}
+      try {
+        await trayManager.destroy();
+      } catch (_) {}
       try {
         await windowManager.destroy();
       } catch (_) {}
@@ -232,17 +251,34 @@ class PlatformBridge {
         await _channel.invokeMethod('setCloseToTray', {'enabled': enabled});
       } catch (_) {}
     } else if (_isLinux) {
+      _linuxCloseToTray = enabled;
       try {
         await windowManager.setPreventClose(enabled);
       } catch (_) {}
     }
   }
 
+  /// Called from window_manager's close event on Linux (the GTK delete-event
+  /// is intercepted by `setPreventClose` while close-to-tray is enabled).
+  Future<void> _handleLinuxWindowClose() async {
+    if (!_isLinux || _linuxQuitting || !_linuxCloseToTray) return;
+    await hideMainWindow();
+    onEvent?.call('windowCloseToTray', null);
+  }
+
+  /// Minimize button with close-to-tray enabled: hide from the taskbar and
+  /// keep the process/tray alive instead of leaving a minimized task entry.
+  Future<void> _handleLinuxWindowMinimize() async {
+    if (!_isLinux || _linuxQuitting || !_linuxCloseToTray) return;
+    await hideMainWindow();
+    onEvent?.call('windowCloseToTray', null);
+  }
+
   Future<bool> getAutoStart() async {
     if (Platform.isLinux) {
       try {
         final home = Platform.environment['HOME'] ?? '';
-        final f = File('$home/.config/autostart/tonechat.desktop');
+        final f = File('$home/.config/autostart/bilinchat.desktop');
         if (!await f.exists()) return false;
         final t = await f.readAsString();
         return !t.contains('X-GNOME-Autostart-enabled=false');
@@ -263,13 +299,13 @@ class PlatformBridge {
         final home = Platform.environment['HOME'] ?? '';
         final dir = Directory('$home/.config/autostart');
         if (!await dir.exists()) await dir.create(recursive: true);
-        final f = File('${dir.path}/tonechat.desktop');
+        final f = File('${dir.path}/bilinchat.desktop');
         if (!enabled) {
           if (await f.exists()) await f.delete();
         } else {
           final exe = Platform.resolvedExecutable;
           await f.writeAsString(
-            '[Desktop Entry]\nType=Application\nName=ToneChat\n'
+            '[Desktop Entry]\nType=Application\nName=BilinChat\n'
             'Exec="$exe" --autostart --minimized\n'
             'X-GNOME-Autostart-enabled=true\n'
             'Terminal=false\n',
@@ -367,7 +403,7 @@ class PlatformBridge {
         try {
           final p = await Process.run('notify-send', [
             '-a',
-            'ToneChat',
+            'BilinChat',
             title,
             trimmed,
           ]);
@@ -381,7 +417,7 @@ class PlatformBridge {
   Future<void> showTestNotification() => showMessageNotification(
     roomId: -1,
     kind: 'public',
-    title: 'ToneChat 测试通知',
+    title: 'BilinChat 测试通知',
     body: '这是一条测试通知，点击可返回应用。',
     sound: true,
     qqPopup: true,
@@ -436,7 +472,7 @@ class PlatformBridge {
   }) async {
     if (!Platform.isAndroid) return false;
     try {
-      await _channel.invokeMethod('startToneChatService', {
+      await _channel.invokeMethod('startBilinChatService', {
         'serverUrl': serverUrl,
         'token': token,
         'deviceId': deviceId,
@@ -450,7 +486,7 @@ class PlatformBridge {
   Future<void> stopBackgroundService() async {
     if (!Platform.isAndroid) return;
     try {
-      await _channel.invokeMethod('stopToneChatService');
+      await _channel.invokeMethod('stopBilinChatService');
     } catch (_) {}
   }
 
@@ -474,7 +510,7 @@ class PlatformBridge {
   Future<bool> isBackgroundServiceRunning() async {
     if (!Platform.isAndroid) return false;
     try {
-      return (await _channel.invokeMethod<bool>('isToneChatServiceRunning')) ??
+      return (await _channel.invokeMethod<bool>('isBilinChatServiceRunning')) ??
           false;
     } catch (_) {
       return false;
@@ -522,6 +558,11 @@ class _LinuxCloseListener with WindowListener {
   final PlatformBridge bridge;
   @override
   void onWindowClose() {
-    bridge.hideMainWindow();
+    bridge._handleLinuxWindowClose();
+  }
+
+  @override
+  void onWindowMinimize() {
+    bridge._handleLinuxWindowMinimize();
   }
 }

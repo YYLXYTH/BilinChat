@@ -20,12 +20,14 @@ class NotificationPopupArgs {
     required this.kind,
     required this.title,
     required this.body,
+    this.siteName = 'BilinChat',
   });
 
   final int roomId;
   final String kind;
   final String title;
   final String body;
+  final String siteName;
 
   static NotificationPopupArgs? tryParse(List<String> args) {
     final index = args.indexOf('--notify-popup');
@@ -46,13 +48,16 @@ class NotificationPopupArgs {
     final kind = index + 2 < args.length ? args[index + 2] : 'public';
     final title = index + 3 < args.length
         ? decode(args[index + 3])
-        : 'ToneChat';
+        : 'BilinChat';
     final body = index + 4 < args.length ? decode(args[index + 4]) : '你有一条新消息';
+    final rawSiteName =
+        index + 5 < args.length ? decode(args[index + 5]).trim() : '';
     return NotificationPopupArgs(
       roomId: roomId,
       kind: kind,
       title: title,
       body: body,
+      siteName: rawSiteName.isEmpty ? 'BilinChat' : rawSiteName,
     );
   }
 }
@@ -68,7 +73,7 @@ class NotificationPopupApp extends StatefulWidget {
 
 class _NotificationPopupAppState extends State<NotificationPopupApp>
     with SingleTickerProviderStateMixin {
-  static const _channel = MethodChannel('tonechat/platform');
+  static const _channel = MethodChannel('bilinchat/platform');
   late final AnimationController _controller;
   Timer? _closeTimer;
   bool _closing = false;
@@ -195,7 +200,7 @@ class _NotificationPopupAppState extends State<NotificationPopupApp>
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'ToneChat',
+                                  args.siteName,
                                   style: TextStyle(
                                     color: c.textSecondary,
                                     fontSize: 11.5,

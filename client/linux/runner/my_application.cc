@@ -7,12 +7,31 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  gboolean start_hidden;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+static gboolean args_request_hidden(char** args) {
+  if (args == nullptr) {
+    return FALSE;
+  }
+  for (int i = 0; args[i] != nullptr; ++i) {
+    if (g_strcmp0(args[i], "--autostart") == 0 ||
+        g_strcmp0(args[i], "--minimized") == 0) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
+  // Launched via autostart / --minimized: stay hidden in the tray until the
+  // user restores the window (tray click/menu, popup target or deep link).
+  if (self->start_hidden) {
+    return;
+  }
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
@@ -27,6 +46,12 @@ static void my_application_activate(GApplication* application) {
     existing = GTK_WINDOW(windows->data);
   }
   if (existing != nullptr) {
+    // Second launch: restore from tray/minimize instead of silently doing
+    // nothing when the window is hidden.
+    if (!gtk_widget_get_visible(GTK_WIDGET(existing))) {
+      gtk_widget_show(GTK_WIDGET(existing));
+    }
+    gtk_window_deiconify(existing);
     gtk_window_present(existing);
     return;
   }
@@ -44,7 +69,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "ToneChat");
+  gtk_window_set_title(window, "BilinChat");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -76,6 +101,7 @@ static gboolean my_application_local_command_line(GApplication* application,
                                                   int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
+  self->start_hidden = args_request_hidden(self->dart_entrypoint_arguments);
 
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {

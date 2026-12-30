@@ -37,17 +37,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   HANDLE mutex_handle = nullptr;
   if (!popup_mode) {
     mutex_handle =
-        ::CreateMutexW(nullptr, TRUE, L"Local\\ToneChatNativeClientMutex");
+        ::CreateMutexW(nullptr, TRUE, L"Local\\BilinChatNativeClientMutex");
     if (::GetLastError() == ERROR_ALREADY_EXISTS) {
-      HWND existing =
-          ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"ToneChat");
-      if (!existing) {
-        existing = ::FindWindowW(nullptr, L"tonechat_client");
-      }
-      if (existing) {
-        ::ShowWindow(existing, ::IsIconic(existing) ? SW_RESTORE : SW_SHOW);
-        ::SetForegroundWindow(existing);
-      }
+      NativeActivateExistingMainWindow();
       if (mutex_handle) {
         ::CloseHandle(mutex_handle);
       }
@@ -111,7 +103,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Point origin(10, 10);
   Win32Window::Size size = popup_mode ? Win32Window::Size(360, 112)
                                        : Win32Window::Size(1280, 720);
-  const wchar_t* window_title = popup_mode ? L"ToneChatNotify" : L"ToneChat";
+  const wchar_t* window_title = popup_mode ? L"BilinChatNotify" : L"BilinChat";
   if (!window.Create(window_title, origin, size)) {
     if (mutex_handle) {
       ::ReleaseMutex(mutex_handle);

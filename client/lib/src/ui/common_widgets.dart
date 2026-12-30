@@ -1,10 +1,279 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'theme.dart';
+
+/// Whether the current platform uses compact desktop pointer metrics.
+/// Mobile platforms use larger minimum touch targets (>= 44dp).
+bool uiIsDesktopPlatform() {
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.windows:
+    case TargetPlatform.linux:
+    case TargetPlatform.macOS:
+      return true;
+    case TargetPlatform.android:
+    case TargetPlatform.iOS:
+    case TargetPlatform.fuchsia:
+      return false;
+  }
+}
+
+/// Keyboard shortcuts shared by custom interactive widgets: Enter and Space
+/// activate the focused control, matching native button behavior.
+const Map<ShortcutActivator, Intent> uiActivateShortcuts = {
+  SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+};
+
+/// Builds the [Actions] map consumed by [FocusableActionDetector].
+Map<Type, Action<Intent>> uiActivateActions(VoidCallback? onActivate) {
+  if (onActivate == null) return const <Type, Action<Intent>>{};
+  return <Type, Action<Intent>>{
+    ActivateIntent: CallbackAction<ActivateIntent>(
+      onInvoke: (_) {
+        onActivate();
+        return null;
+      },
+    ),
+    ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+      onInvoke: (_) {
+        onActivate();
+        return null;
+      },
+    ),
+  };
+}
+
+/// Draws a high-contrast keyboard focus ring above [child] when [focused].
+class UiFocusRing extends StatelessWidget {
+  const UiFocusRing({
+    super.key,
+    required this.focused,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(8)),
+    this.width = 2,
+  });
+
+  final bool focused;
+  final Widget child;
+  final BorderRadiusGeometry borderRadius;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      foregroundDecoration: focused
+          ? BoxDecoration(
+              borderRadius: borderRadius,
+              border: Border.all(color: c.accent, width: width),
+            )
+          : const BoxDecoration(),
+      child: child,
+    );
+  }
+}
+
+/// Reusable accessible pressable surface.
+///
+/// * Keyboard focusable, activated with Enter / Space.
+/// * Exposes button / toggled state to screen readers.
+/// * Draws a focus ring and hover / focus background.
+/// * Enforces a 48dp minimum hit target on mobile (>= 44dp requirement).
+class UiPressable extends StatefulWidget {
+  const UiPressable({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.onLongPress,
+    this.semanticLabel,
+    this.tooltip = '',
+    this.borderRadius = 8,
+    this.mobileMinExtent = 48,
+    this.desktopMinExtent = 0,
+    this.padding = EdgeInsets.zero,
+    this.backgroundColor,
+    this.hoverColor,
+    this.focusColor,
+    this.selected = false,
+    this.toggled,
+    this.focusNode,
+    this.autofocus = false,
+    this.enabled = true,
+  });
+
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final Widget child;
+  final String? semanticLabel;
+  final String tooltip;
+  final double borderRadius;
+  final double mobileMinExtent;
+  final double desktopMinExtent;
+  final EdgeInsetsGeometry padding;
+  final Color? backgroundColor;
+  final Color? hoverColor;
+  final Color? focusColor;
+  final bool selected;
+  final bool? toggled;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final bool enabled;
+
+  @override
+  State<UiPressable> createState() => _UiPressableState();
+}
+
+class _UiPressableState extends State<UiPressable> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    final active = widget.enabled &&
+        (widget.onTap != null || widget.onLongPress != null);
+    final isDesktop = uiIsDesktopPlatform();
+    final extent = math.max(
+      isDesktop ? widget.desktopMinExtent : widget.mobileMinExtent,
+      0.0,
+    );
+    final radius = BorderRadius.circular(widget.borderRadius);
+    final Color bg = !active
+        ? Colors.transparent
+        : _focused
+            ? (widget.focusColor ?? c.accent.withValues(alpha: 0.12))
+            : _hovered
+                ? (widget.hoverColor ?? c.bgHover)
+                : (widget.backgroundColor ?? Colors.transparent);
+
+    Widget result = FocusableActionDetector(
+      enabled: active,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      mouseCursor:
+          active ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      shortcuts: uiActivateShortcuts,
+      actions: uiActivateActions(active ? widget.onTap : null),
+      onShowFocusHighlight: (value) => setState(() => _focused = value),
+      onShowHoverHighlight: (value) => setState(() => _hovered = value),
+      child: Semantics(
+        button: true,
+        enabled: active,
+        selected: widget.selected ? true : null,
+        toggled: widget.toggled,
+        label: widget.semanticLabel,
+        onTap: active ? widget.onTap : null,
+        excludeSemantics: widget.semanticLabel != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: active ? widget.onTap : null,
+          onLongPress: active ? widget.onLongPress : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: extent, minHeight: extent),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              padding: widget.padding,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: bg, borderRadius: radius),
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+    result = UiFocusRing(
+      focused: _focused,
+      borderRadius: radius,
+      child: result,
+    );
+    if (widget.tooltip.isNotEmpty) {
+      result = Tooltip(message: widget.tooltip, child: result);
+    }
+    return result;
+  }
+}
+
+/// Accessible square icon button built on [UiPressable]: keyboard focus ring,
+/// screen-reader label from [tooltip], and a >= 44dp mobile touch target.
+class UiIconButton extends StatelessWidget {
+  const UiIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip = '',
+    this.size = 36,
+    this.iconSize = 18,
+    this.color,
+    this.active = false,
+    this.badge = false,
+    this.focusNode,
+    this.autofocus = false,
+  });
+
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String tooltip;
+  final double size;
+  final double iconSize;
+  final Color? color;
+  final bool active;
+  final bool badge;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    final enabled = onPressed != null;
+    final fg = active ? (color ?? c.accent) : (color ?? c.textSecondary);
+    return UiPressable(
+      onTap: onPressed,
+      semanticLabel: tooltip.isNotEmpty ? tooltip : null,
+      tooltip: tooltip,
+      borderRadius: 9,
+      mobileMinExtent: 44,
+      desktopMinExtent: 0,
+      backgroundColor: active ? c.accentSoft : null,
+      hoverColor: active ? c.accentSoft : c.bgHover,
+      focusColor: c.accent.withValues(alpha: 0.14),
+      focusNode: focusNode,
+      autofocus: autofocus,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, size: iconSize, color: enabled ? fg : c.textSecondary),
+              if (badge)
+                Positioned(
+                  right: -2,
+                  top: -1,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: c.dangerFill,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Rounded-square avatar with 2-char initials and a deterministic tone.
 class UiAvatar extends StatelessWidget {
@@ -86,17 +355,21 @@ class UiAvatar extends StatelessWidget {
         ),
       ),
     );
-    final inner = src.isNotEmpty
-        ? CachedNetworkImage(
-            imageUrl: src,
+    final url = src.trim();
+    // Load the full-resolution image without a tiny memCacheWidth: on desktop
+    // DPR scaling this keeps avatars crisp and avoids the disk-cache failures
+    // seen with cached_network_image on Windows/Linux.
+    final inner = url.isNotEmpty
+        ? Image.network(
+            url,
             width: width,
             height: height,
-            memCacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
-                .round(),
-            fadeInDuration: Duration.zero,
             fit: BoxFit.cover,
-            errorWidget: (context, error, stack) => fallback,
-            placeholder: (context, url) => fallback,
+            filterQuality: FilterQuality.medium,
+            gaplessPlayback: true,
+            loadingBuilder: (context, child, progress) =>
+                progress == null ? child : fallback,
+            errorBuilder: (context, error, stack) => fallback,
           )
         : fallback;
     return Container(
@@ -132,6 +405,9 @@ class UiButton extends StatefulWidget {
     this.height,
     this.borderRadius,
     this.fontSize,
+    this.semanticLabel = '',
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final VoidCallback? onPressed;
@@ -148,19 +424,33 @@ class UiButton extends StatefulWidget {
   final double? borderRadius;
   final double? fontSize;
 
+  /// Optional screen-reader label (falls back to [tooltip] / [label]).
+  final String semanticLabel;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
   @override
   State<UiButton> createState() => _UiButtonState();
 }
 
 class _UiButtonState extends State<UiButton> {
+  FocusNode? _ownedFocusNode;
+  bool _focused = false;
+
+  FocusNode get _focusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
+
+  @override
+  void dispose() {
+    _ownedFocusNode?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = FlatColors.of(context);
-    final isDesktop =
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.macOS;
+    final isDesktop = uiIsDesktopPlatform();
     final minTouch = isDesktop ? 36.0 : 48.0;
     final isSmall =
         widget.size == UiButtonSize.small ||
@@ -242,11 +532,18 @@ class _UiButtonState extends State<UiButton> {
           );
 
     final VoidCallback? onPressed = enabled ? widget.onPressed : null;
+    void handleFocus(bool value) {
+      if (mounted) setState(() => _focused = value);
+    }
+
     final Widget button;
     switch (widget.variant) {
       case UiButtonVariant.primary:
         button = FilledButton(
           onPressed: onPressed,
+          focusNode: _focusNode,
+          autofocus: widget.autofocus,
+          onFocusChange: handleFocus,
           style: theme.filledButtonTheme.style?.merge(overrides) ?? overrides,
           child: content,
         );
@@ -254,6 +551,9 @@ class _UiButtonState extends State<UiButton> {
       case UiButtonVariant.secondary:
         button = OutlinedButton(
           onPressed: onPressed,
+          focusNode: _focusNode,
+          autofocus: widget.autofocus,
+          onFocusChange: handleFocus,
           style: theme.outlinedButtonTheme.style?.merge(overrides) ?? overrides,
           child: content,
         );
@@ -261,6 +561,9 @@ class _UiButtonState extends State<UiButton> {
       case UiButtonVariant.ghost:
         button = TextButton(
           onPressed: onPressed,
+          focusNode: _focusNode,
+          autofocus: widget.autofocus,
+          onFocusChange: handleFocus,
           style: theme.textButtonTheme.style?.merge(overrides) ?? overrides,
           child: content,
         );
@@ -293,13 +596,33 @@ class _UiButtonState extends State<UiButton> {
         ).merge(overrides);
         button = OutlinedButton(
           onPressed: onPressed,
+          focusNode: _focusNode,
+          autofocus: widget.autofocus,
+          onFocusChange: handleFocus,
           style: destructiveStyle,
           child: content,
         );
         break;
     }
 
-    Widget result = button;
+    Widget result = UiFocusRing(
+      focused: _focused,
+      borderRadius: BorderRadius.circular(radius),
+      child: button,
+    );
+    final semantic = widget.semanticLabel.trim().isNotEmpty
+        ? widget.semanticLabel.trim()
+        : (widget.label.trim().isEmpty ? widget.tooltip.trim() : '');
+    if (semantic.isNotEmpty) {
+      result = Semantics(
+        label: semantic,
+        button: true,
+        enabled: enabled,
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: result,
+      );
+    }
     if (widget.tooltip.isNotEmpty) {
       result = Tooltip(message: widget.tooltip, child: result);
     }
@@ -762,3 +1085,83 @@ class SimpleSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Accessible confirmation dialog. Resolves to true only when the confirm
+/// action is chosen. When [danger] is true the confirm button uses the
+/// destructive style and a warning icon is shown.
+Future<bool> showUiConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = '确定',
+  String cancelLabel = '取消',
+  bool danger = false,
+  bool barrierDismissible = true,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (ctx) {
+      final c = FlatColors.of(ctx);
+      return AlertDialog(
+        backgroundColor: c.bgElevated,
+        surfaceTintColor: Colors.transparent,
+        titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
+        contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+        title: Row(
+          children: [
+            if (danger) ...[
+              Icon(Icons.warning_amber_rounded, color: c.danger, size: 20),
+              const SizedBox(width: 8),
+            ],
+            Expanded(child: Text(title)),
+          ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Text(
+            message,
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 14,
+              height: 1.55,
+            ),
+          ),
+        ),
+        actions: [
+          UiButton(
+            label: cancelLabel,
+            variant: UiButtonVariant.secondary,
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
+          const SizedBox(width: 8),
+          UiButton(
+            label: confirmLabel,
+            variant:
+                danger ? UiButtonVariant.destructive : UiButtonVariant.primary,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      );
+    },
+  );
+  return result == true;
+}
+
+/// Convenience wrapper for destructive confirmations (delete / revoke / etc.).
+Future<bool> showUiDangerConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = '删除',
+  String cancelLabel = '取消',
+}) =>
+    showUiConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      danger: true,
+    );

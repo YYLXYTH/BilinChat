@@ -8,7 +8,7 @@ class BinaryMessenger;
 }
 
 // Initializes native tray icon, popup notification manager and the
-// "tonechat/platform" MethodChannel. Safe to call once per process.
+// "bilinchat/platform" MethodChannel. Safe to call once per process.
 void NativeIntegrationInit(HWND main_hwnd, flutter::BinaryMessenger* messenger);
 
 // Handles native-specific messages on the Flutter top-level window.
@@ -20,5 +20,9 @@ bool NativeIntegrationHandleMessage(HWND hwnd, UINT message, WPARAM wparam,
 // --minimized). Must be called before the first frame is shown.
 void NativeSetStartHidden(bool hidden);
 bool NativeGetStartHidden();
+
+// Restores and focuses the main window of an already-running instance
+// (single-instance guard). Safe to call when no instance exists.
+void NativeActivateExistingMainWindow();
 
 #endif  // RUNNER_NATIVE_INTEGRATION_H_

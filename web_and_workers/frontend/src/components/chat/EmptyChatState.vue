@@ -6,7 +6,7 @@ defineProps({
   },
   siteName: {
     type: String,
-    default: 'ToneChat'
+    default: 'BilinChat'
   },
   message: {
     type: String,

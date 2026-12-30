@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,8 +27,9 @@ class ConversationSidebar extends StatefulWidget {
   final VoidCallback? onOpenAdmin;
   final VoidCallback? onLogout;
 
-  /// Shown when the navigation rail is hidden (< 1100px): renders a header
-  /// overflow menu (设置 / 管理后台 / 切换主题 / 退出登录) and a bottom footer.
+  /// True when no navigation rail is present (all desktop widths and compact
+  /// Android widths). Android shows a bottom footer in this mode; desktop does
+  /// not, since its header already exposes the account menu and theme button.
   final bool compact;
 
   @override
@@ -42,6 +45,8 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
   List<String> _recent = <String>[];
   List<MessageSearchHit> _hits = <MessageSearchHit>[];
   bool _searchingMessages = false;
+  bool _searchFailed = false;
+  bool _showAllRoomMatches = false;
   int _searchSeq = 0;
   int _recentUserId = -1;
   bool _plusMenuOpen = false;
@@ -51,7 +56,7 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
   int get _userId => controller.session?.userId ?? 0;
 
   String get _recentKey =>
-      'tonechat.recentSearches.${_userId > 0 ? _userId : 'guest'}';
+      'bilinchat.recentSearches.${_userId > 0 ? _userId : 'guest'}';
 
   String get _query => _searchCtrl.text.trim();
 
@@ -143,7 +148,10 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
       text: keyword,
       selection: TextSelection.collapsed(offset: keyword.length),
     );
-    setState(() {});
+    setState(() {
+      _showAllRoomMatches = false;
+      _searchFailed = false;
+    });
     _scheduleSearch();
   }
 
@@ -156,10 +164,12 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
     if (keyword.isEmpty) {
       _searchDebounce.cancel();
       _searchSeq++;
-      if (_searchingMessages || _hits.isNotEmpty) {
+      if (_searchingMessages || _hits.isNotEmpty || _searchFailed) {
         setState(() {
           _hits = <MessageSearchHit>[];
           _searchingMessages = false;
+          _searchFailed = false;
+          _showAllRoomMatches = false;
         });
       }
       return;
@@ -175,24 +185,32 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
         setState(() {
           _hits = <MessageSearchHit>[];
           _searchingMessages = false;
+          _searchFailed = false;
         });
       }
       return;
     }
     final seq = ++_searchSeq;
-    if (mounted) setState(() => _searchingMessages = true);
+    if (mounted) {
+      setState(() {
+        _searchingMessages = true;
+        _searchFailed = false;
+      });
+    }
     try {
       final results = await controller.searchMessages(keyword);
       if (!mounted || seq != _searchSeq) return;
       setState(() {
         _hits = results.hits;
         _searchingMessages = false;
+        _searchFailed = false;
       });
     } catch (_) {
       if (!mounted || seq != _searchSeq) return;
       setState(() {
         _hits = <MessageSearchHit>[];
         _searchingMessages = false;
+        _searchFailed = true;
       });
     }
   }
@@ -210,6 +228,8 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
     setState(() {
       _hits = <MessageSearchHit>[];
       _searchingMessages = false;
+      _searchFailed = false;
+      _showAllRoomMatches = false;
     });
     _searchFocus.requestFocus();
   }
@@ -223,6 +243,8 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
       setState(() {
         _hits = <MessageSearchHit>[];
         _searchingMessages = false;
+        _searchFailed = false;
+        _showAllRoomMatches = false;
       });
     }
   }
@@ -454,12 +476,13 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
     final session = controller.session;
     final roomList = _sortedRooms();
     final query = _query;
+    final isDesktop = Platform.isWindows || Platform.isLinux;
 
     return Material(
       color: c.bgSidebar,
       child: Column(
         children: [
-          // Header: me card + overflow menu (compact layouts have no rail)
+          // Header: account menu + theme toggle (desktop) / overflow (Android)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
             child: Row(
@@ -473,38 +496,42 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
                             ? session!.username
                             : '我'),
                     roleLabel: session?.isAdmin == true ? '管理员' : '成员',
-                    onTap: widget.onOpenSettings,
+                    onOpenSettings: widget.onOpenSettings,
+                    onOpenAdmin: widget.onOpenAdmin,
+                    onLogout: widget.onLogout,
                   ),
                 ),
-                if (widget.compact) ...[
-                  const SizedBox(width: 4),
+                const SizedBox(width: 4),
+                if (isDesktop)
+                  _buildThemeMenu(context, c)
+                else
                   _buildOverflowMenu(context, c, session),
-                ],
               ],
             ),
           ),
           // Search row + plus button
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             child: Row(
               children: [
                 Expanded(
-                  child: ShellSearchField(
+                  child: _SidebarSearchField(
                     controller: _searchCtrl,
                     focusNode: _searchFocus,
                     hint: '搜索',
-                    height: 38,
-                    fontSize: 13.5,
                     showClear: _searchCtrl.text.isNotEmpty,
                     onClear: _clearQuery,
                     onChanged: (_) {
-                      setState(() {});
+                      setState(() {
+                        _showAllRoomMatches = false;
+                        _searchFailed = false;
+                      });
                       _scheduleSearch();
                     },
                     onSubmitted: _handleSearchSubmitted,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
                 _PlusButton(
                   key: _plusKey,
                   open: _plusMenuOpen,
@@ -518,8 +545,102 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
                 ? _buildSearchPanel(context, c, roomList, query)
                 : _buildRoomList(context, c, roomList),
           ),
-          if (widget.compact) _buildFooter(context, c, session),
         ],
+      ),
+    );
+  }
+
+  static ThemeMode _themeModeFromValue(String value) {
+    return switch (value) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+  }
+
+  static String _themeModeLabel(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.light => '浅色',
+      ThemeMode.dark => '深色',
+      ThemeMode.system => '跟随系统',
+    };
+  }
+
+  static IconData _themeModeIcon(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.light => Icons.light_mode_outlined,
+      ThemeMode.dark => Icons.dark_mode_outlined,
+      ThemeMode.system => Icons.brightness_auto_outlined,
+    };
+  }
+
+  PopupMenuItem<String> _themeModeItem(ThemeMode mode, FlatColors c) {
+    final selected = controller.themeMode == mode;
+    return PopupMenuItem<String>(
+      value: mode.name,
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          Icon(
+            _themeModeIcon(mode),
+            size: 18,
+            color: selected ? c.accent : c.textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _themeModeLabel(mode),
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.2,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? c.accent : c.textPrimary,
+              ),
+            ),
+          ),
+          if (selected)
+            Icon(Icons.check_rounded, size: 17, color: c.accent),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemeMenu(BuildContext context, FlatColors c) {
+    final mode = controller.themeMode;
+    return PopupMenuButton<String>(
+      tooltip: '主题：${_themeModeLabel(mode)}',
+      padding: EdgeInsets.zero,
+      position: PopupMenuPosition.under,
+      color: c.bgElevated,
+      constraints: const BoxConstraints(minWidth: 172),
+      onSelected: (value) =>
+          controller.setThemeMode(_themeModeFromValue(value)),
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        _themeModeItem(ThemeMode.system, c),
+        _themeModeItem(ThemeMode.light, c),
+        _themeModeItem(ThemeMode.dark, c),
+      ],
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: c.border),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              _themeModeIcon(mode),
+              size: 18,
+              color: c.textSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -529,7 +650,6 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
     FlatColors c,
     SessionInfo? session,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return PopupMenuButton<String>(
       tooltip: '更多操作',
       padding: EdgeInsets.zero,
@@ -547,10 +667,10 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
           case 'logout':
             widget.onLogout?.call();
             break;
-          case 'theme':
-            await controller.setThemeMode(
-              isDark ? ThemeMode.light : ThemeMode.dark,
-            );
+          case 'system':
+          case 'light':
+          case 'dark':
+            await controller.setThemeMode(_themeModeFromValue(value));
             break;
         }
       },
@@ -563,12 +683,18 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
             '管理后台',
             c,
           ),
+        const PopupMenuDivider(height: 9),
         _overflowItem(
-          'theme',
-          isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-          '切换主题',
+          'theme_header',
+          Icons.palette_outlined,
+          '主题',
           c,
+          enabled: false,
         ),
+        _themeModeItem(ThemeMode.system, c),
+        _themeModeItem(ThemeMode.light, c),
+        _themeModeItem(ThemeMode.dark, c),
+        const PopupMenuDivider(height: 9),
         _overflowItem(
           'logout',
           Icons.logout_rounded,
@@ -577,19 +703,25 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
           color: c.danger,
         ),
       ],
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: c.bgSurface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: c.border),
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          Icons.more_vert_rounded,
-          size: 20,
-          color: c.textSecondary,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: c.border),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.more_vert_rounded,
+              size: 20,
+              color: c.textSecondary,
+            ),
+          ),
         ),
       ),
     );
@@ -601,9 +733,11 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
     String label,
     FlatColors c, {
     Color? color,
+    bool enabled = true,
   }) {
     return PopupMenuItem<String>(
       value: value,
+      enabled: enabled,
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
@@ -615,52 +749,8 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
             style: TextStyle(
               fontSize: 13.5,
               height: 1.2,
-              color: color ?? c.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFooter(BuildContext context, FlatColors c, SessionInfo? session) {
-    return Container(
-      decoration: BoxDecoration(
-        color: c.bgSidebar,
-        border: Border(top: BorderSide(color: c.borderSubtle)),
-      ),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: UiButton(
-              label: '设置',
-              variant: UiButtonVariant.ghost,
-              size: UiButtonSize.small,
-              expanded: true,
-              onPressed: widget.onOpenSettings,
-            ),
-          ),
-          if (session?.isAdmin == true) ...[
-            const SizedBox(width: 6),
-            Expanded(
-              child: UiButton(
-                label: '后台',
-                variant: UiButtonVariant.ghost,
-                size: UiButtonSize.small,
-                expanded: true,
-                onPressed: widget.onOpenAdmin,
-              ),
-            ),
-          ],
-          const SizedBox(width: 6),
-          Expanded(
-            child: UiButton(
-              label: '退出',
-              variant: UiButtonVariant.ghost,
-              size: UiButtonSize.small,
-              expanded: true,
-              onPressed: widget.onLogout,
+              fontWeight: enabled ? FontWeight.w400 : FontWeight.w600,
+              color: color ?? (enabled ? c.textPrimary : c.textMuted),
             ),
           ),
         ],
@@ -679,7 +769,24 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
         child: _SidebarEmpty(
           icon: Icons.chat_bubble_outline_rounded,
           title: '还没有会话',
-          subtitle: '点击右上角的 + 创建群组或发起私信。',
+          subtitle: '点击搜索框右侧的 + 创建群组或发起私信。',
+          actions: [
+            UiButton(
+              label: '创建群组',
+              icon: Icons.group_add_outlined,
+              size: UiButtonSize.small,
+              height: 40,
+              onPressed: _openCreateGroup,
+            ),
+            UiButton(
+              label: '发起私信',
+              icon: Icons.add_comment_outlined,
+              variant: UiButtonVariant.secondary,
+              size: UiButtonSize.small,
+              height: 40,
+              onPressed: _openStartDm,
+            ),
+          ],
         ),
       );
     }
@@ -787,11 +894,9 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
             children: [
               _sectionHead(
                 '最近搜索',
-                action: ShellIconAction(
+                action: _HitIconButton(
                   icon: Icons.delete_outline_rounded,
                   tooltip: '清空最近搜索',
-                  size: 26,
-                  iconSize: 15,
                   onTap: _clearRecent,
                 ),
               ),
@@ -823,7 +928,10 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
         ),
       ));
     } else {
-      final matches = filtered.take(6).toList();
+      final hasMore = filtered.length > 6;
+      final matches = _showAllRoomMatches
+          ? filtered
+          : filtered.take(6).toList();
       sections.add(Padding(
         padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
         child: Column(
@@ -850,6 +958,15 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
                     _activateRoom(room);
                   },
                 ),
+            if (hasMore)
+              _SearchPanelLink(
+                label: _showAllRoomMatches
+                    ? '收起'
+                    : '查看全部（${filtered.length}）',
+                onTap: () => setState(
+                  () => _showAllRoomMatches = !_showAllRoomMatches,
+                ),
+              ),
           ],
         ),
       ));
@@ -861,9 +978,18 @@ class _ConversationSidebarState extends State<ConversationSidebar> {
           children: [
             _sectionHead(
               '聊天记录',
-              trailing: _searchingMessages ? '搜索中…' : '${_hits.length}',
+              trailing: _searchingMessages
+                  ? '搜索中…'
+                  : (_searchFailed ? '搜索失败' : '${_hits.length}'),
             ),
-            if (_hits.isEmpty)
+            if (_searchFailed)
+              _SearchErrorState(
+                onRetry: () {
+                  _searchDebounce.cancel();
+                  _runMessageSearch();
+                },
+              )
+            else if (_hits.isEmpty)
               _hint(_searchingMessages ? '正在搜索聊天消息…' : '未找到包含该关键词的聊天记录。')
             else
               for (final hit in _hits)
@@ -929,13 +1055,17 @@ class _SidebarMeHeader extends StatefulWidget {
     required this.controller,
     required this.displayName,
     required this.roleLabel,
-    required this.onTap,
+    required this.onOpenSettings,
+    required this.onOpenAdmin,
+    required this.onLogout,
   });
 
   final AppController controller;
   final String displayName;
   final String roleLabel;
-  final VoidCallback? onTap;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenAdmin;
+  final VoidCallback? onLogout;
 
   @override
   State<_SidebarMeHeader> createState() => _SidebarMeHeaderState();
@@ -948,20 +1078,61 @@ class _SidebarMeHeaderState extends State<_SidebarMeHeader> {
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
     final session = widget.controller.session;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
+    final isAdmin = session?.isAdmin == true;
+    return PopupMenuButton<String>(
+      tooltip: '账户菜单',
+      padding: EdgeInsets.zero,
+      position: PopupMenuPosition.under,
+      color: c.bgElevated,
+      constraints: const BoxConstraints(minWidth: 172),
+      onSelected: (value) {
+        switch (value) {
+          case 'settings':
+            widget.onOpenSettings?.call();
+            break;
+          case 'admin':
+            widget.onOpenAdmin?.call();
+            break;
+          case 'logout':
+            widget.onLogout?.call();
+            break;
+        }
+      },
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        _sidebarMenuItem(
+          'settings',
+          Icons.settings_outlined,
+          '设置',
+          c,
+        ),
+        if (isAdmin)
+          _sidebarMenuItem(
+            'admin',
+            Icons.verified_user_outlined,
+            '管理后台',
+            c,
+          ),
+        _sidebarMenuItem(
+          'logout',
+          Icons.logout_rounded,
+          '退出登录',
+          c,
+          color: c.danger,
+        ),
+      ],
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
             color: _hover ? c.bgHover : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _hover ? c.borderSubtle : Colors.transparent),
+            border: Border.all(
+              color: _hover ? c.borderSubtle : Colors.transparent,
+            ),
           ),
           child: Row(
             children: [
@@ -1001,12 +1172,46 @@ class _SidebarMeHeaderState extends State<_SidebarMeHeader> {
                   ],
                 ),
               ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: _hover ? c.textPrimary : c.textSecondary,
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+PopupMenuItem<String> _sidebarMenuItem(
+  String value,
+  IconData icon,
+  String label,
+  FlatColors c, {
+  Color? color,
+}) {
+  return PopupMenuItem<String>(
+    value: value,
+    height: 44,
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: color ?? c.textSecondary),
+        const SizedBox(width: 10),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.2,
+            color: color ?? c.textPrimary,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _PlusButton extends StatefulWidget {
@@ -1039,19 +1244,25 @@ class _PlusButtonState extends State<_PlusButton> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: active ? c.accentSoft : c.bgSurface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: active ? c.accent : c.border),
-            ),
-            child: Icon(
-              Icons.add,
-              size: 18,
-              color: active ? c.accent : c.textSecondary,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: active ? c.accentSoft : c.bgSurface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: active ? c.accent : c.border),
+                ),
+                child: Icon(
+                  Icons.add,
+                  size: 18,
+                  color: active ? c.accent : c.textSecondary,
+                ),
+              ),
             ),
           ),
         ),
@@ -1374,11 +1585,13 @@ class _SidebarEmpty extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.actions,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -1414,6 +1627,15 @@ class _SidebarEmpty extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, height: 1.6, color: c.textMuted),
           ),
+          if (actions != null && actions!.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: actions!,
+            ),
+          ],
         ],
       ),
     );
@@ -1564,6 +1786,241 @@ class _SearchResultRowState extends State<_SearchResultRow> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Sidebar search input with a 44dp clear hit target while keeping the compact look.
+class _SidebarSearchField extends StatelessWidget {
+  const _SidebarSearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.hint,
+    required this.showClear,
+    required this.onClear,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String hint;
+  final bool showClear;
+  final VoidCallback onClear;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: c.border),
+    );
+    return SizedBox(
+      height: 44,
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        textInputAction: TextInputAction.search,
+        textAlignVertical: TextAlignVertical.center,
+        style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: c.bgInput,
+          hintText: hint,
+          hintStyle: TextStyle(fontSize: 13.5, color: c.textMuted),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 6,
+            vertical: 11,
+          ),
+          constraints: const BoxConstraints(minHeight: 44, maxHeight: 44),
+          prefixIcon: Icon(Icons.search, size: 17, color: c.textMuted),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 34,
+            minHeight: 44,
+          ),
+          suffixIcon: showClear
+              ? Tooltip(
+                  message: '清除搜索',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onClear,
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: c.bgHover,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.close,
+                            size: 14,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 44,
+            maxWidth: 44,
+            minHeight: 44,
+            maxHeight: 44,
+          ),
+          border: border,
+          enabledBorder: border,
+          disabledBorder: border,
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: c.accent, width: 1.4),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small icon action with a 44dp hit area and compact visual.
+class _HitIconButton extends StatefulWidget {
+  const _HitIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_HitIconButton> createState() => _HitIconButtonState();
+}
+
+class _HitIconButtonState extends State<_HitIconButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: _hover ? c.bgHover : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                alignment: Alignment.center,
+                child: Icon(widget.icon, size: 15, color: c.textSecondary),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Inline 44dp-high text action used by the search panel.
+class _SearchPanelLink extends StatelessWidget {
+  const _SearchPanelLink({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: c.accent,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Independent error state for failed chat-history search.
+class _SearchErrorState extends StatelessWidget {
+  const _SearchErrorState({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FlatColors.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: c.danger.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.danger.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, size: 17, color: c.danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '聊天记录搜索失败，请检查网络后重试。',
+              style: TextStyle(fontSize: 12, height: 1.4, color: c.textSecondary),
+            ),
+          ),
+          const SizedBox(width: 6),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              foregroundColor: c.danger,
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              textStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: const Text('重试'),
+          ),
+        ],
       ),
     );
   }

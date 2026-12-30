@@ -61,7 +61,7 @@ Future<void> main(List<String> args) async {
   // platform channel or storage initialization. The controller starts in its
   // uninitialized state and the app shows a splash until [init] completes.
   final controller = AppController();
-  runApp(ToneChatApp(controller: controller, startHidden: startHidden));
+  runApp(BilinChatApp(controller: controller, startHidden: startHidden));
 
   try {
     await _initializeApp(
@@ -70,7 +70,7 @@ Future<void> main(List<String> args) async {
       initialLink: initialLinkArg,
     );
   } catch (e, st) {
-    debugPrint('ToneChat initialization failed: $e\n$st');
+    debugPrint('BilinChat initialization failed: $e\n$st');
   }
 }
 
@@ -80,14 +80,6 @@ Future<void> _initializeApp(
   String? initialLink,
 }) async {
   final isDesktop = Platform.isWindows || Platform.isLinux;
-
-  if (isDesktop) {
-    try {
-      await _initDesktopWindow(startHidden: startHidden);
-    } catch (e, st) {
-      debugPrint('ToneChat window initialization failed: $e\n$st');
-    }
-  }
 
   AppController? appController = controller;
   var trayMuted = false;
@@ -250,6 +242,9 @@ Future<void> _initializeApp(
         case 'windowHidden':
           appController?.setWindowActive(false);
           break;
+        case 'windowMinimized':
+          appController?.setWindowActive(false);
+          break;
         case 'windowShown':
           appController?.setWindowActive(true);
           unawaited(consumePendingPopupTarget());
@@ -293,23 +288,45 @@ Future<void> _initializeApp(
       }
     });
 
+    // Initialize the window only after the platform event handler is
+    // registered, so early native events (close/tray/focus) are not lost.
+    if (isDesktop) {
+      try {
+        await _initDesktopWindow(startHidden: startHidden);
+      } catch (e, st) {
+        debugPrint('BilinChat window initialization failed: $e\n$st');
+      }
+      if (startHidden) {
+        try {
+          await PlatformBridge.instance.hideMainWindow();
+        } catch (_) {}
+      }
+    }
+
     // Ensure system tray exists immediately, even before login or when
     // minimized.
     await PlatformBridge.instance.setupDesktop();
   } catch (e, st) {
-    debugPrint('ToneChat platform bridge initialization failed: $e\n$st');
+    debugPrint('BilinChat platform bridge initialization failed: $e\n$st');
   }
 
   try {
     await controller.init();
   } catch (e, st) {
-    debugPrint('ToneChat controller initialization failed: $e\n$st');
+    debugPrint('BilinChat controller initialization failed: $e\n$st');
   }
   unawaited(consumePendingPopupTarget());
-  unawaited(PlatformBridge.instance.setCloseToTray(controller.minimizeOnClose));
+  bool? appliedCloseToTray;
+  void applyCloseToTray() {
+    final value = controller.minimizeOnClose;
+    if (appliedCloseToTray == value) return;
+    appliedCloseToTray = value;
+    unawaited(PlatformBridge.instance.setCloseToTray(value));
+  }
+
+  applyCloseToTray();
   controller.addListener(() {
-    unawaited(
-        PlatformBridge.instance.setCloseToTray(controller.minimizeOnClose));
+    applyCloseToTray();
     final c = appController;
     if (c == null) return;
     if (c.session != null && deepLinkLoginPushed) {
@@ -350,16 +367,16 @@ Future<void> _initDesktopWindow({required bool startHidden}) async {
   var savedMaximized = false;
   if (prefs != null) {
     try {
-      savedMaximized = prefs.getBool('tonechat.win.maximized') ?? false;
+      savedMaximized = prefs.getBool('bilinchat.win.maximized') ?? false;
       double? readNum(String key) {
         final v = prefs!.get(key);
         return v is num ? v.toDouble() : null;
       }
 
-      final x = readNum('tonechat.win.x');
-      final y = readNum('tonechat.win.y');
-      final w = readNum('tonechat.win.w');
-      final h = readNum('tonechat.win.h');
+      final x = readNum('bilinchat.win.x');
+      final y = readNum('bilinchat.win.y');
+      final w = readNum('bilinchat.win.w');
+      final h = readNum('bilinchat.win.h');
       if (x != null &&
           y != null &&
           w != null &&
@@ -385,7 +402,7 @@ Future<void> _initDesktopWindow({required bool startHidden}) async {
     size: restoreBounds?.size ?? const Size(1280, 800),
     minimumSize: const Size(_kWinMinWidth, _kWinMinHeight),
     center: restoreBounds == null,
-    title: 'ToneChat',
+    title: 'BilinChat',
     titleBarStyle: TitleBarStyle.normal,
   );
   await windowManager.waitUntilReadyToShow(windowOptions, () async {
@@ -427,7 +444,7 @@ class _WindowGeometryKeeper with WindowListener {
     try {
       if (await windowManager.isMinimized()) return;
       final maximized = await windowManager.isMaximized();
-      await p.setBool('tonechat.win.maximized', maximized);
+      await p.setBool('bilinchat.win.maximized', maximized);
       if (!maximized) {
         final b = await windowManager.getBounds();
         if (b.left.isFinite &&
@@ -436,10 +453,10 @@ class _WindowGeometryKeeper with WindowListener {
             b.height.isFinite &&
             b.width >= _kWinMinWidth &&
             b.height >= _kWinMinHeight) {
-          await p.setDouble('tonechat.win.x', b.left);
-          await p.setDouble('tonechat.win.y', b.top);
-          await p.setDouble('tonechat.win.w', b.width);
-          await p.setDouble('tonechat.win.h', b.height);
+          await p.setDouble('bilinchat.win.x', b.left);
+          await p.setDouble('bilinchat.win.y', b.top);
+          await p.setDouble('bilinchat.win.w', b.width);
+          await p.setDouble('bilinchat.win.h', b.height);
         }
       }
     } catch (_) {}
@@ -469,8 +486,8 @@ class _WindowGeometryKeeper with WindowListener {
   void onWindowMinimize() => _scheduleSave();
 }
 
-class ToneChatApp extends StatefulWidget {
-  const ToneChatApp({
+class BilinChatApp extends StatefulWidget {
+  const BilinChatApp({
     super.key,
     required this.controller,
     this.startHidden = false,
@@ -480,10 +497,10 @@ class ToneChatApp extends StatefulWidget {
   final bool startHidden;
 
   @override
-  State<ToneChatApp> createState() => _ToneChatAppState();
+  State<BilinChatApp> createState() => _BilinChatAppState();
 }
 
-class _ToneChatAppState extends State<ToneChatApp> {
+class _BilinChatAppState extends State<BilinChatApp> {
   @override
   void dispose() {
     widget.controller.dispose();
@@ -500,7 +517,7 @@ class _ToneChatAppState extends State<ToneChatApp> {
           key: ValueKey(controller.runtimeType),
           navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
-          title: 'ToneChat',
+          title: 'BilinChat',
           theme: buildLightTheme(),
           darkTheme: buildDarkTheme(),
           themeMode: controller.themeMode,
@@ -518,7 +535,7 @@ class _ToneChatAppState extends State<ToneChatApp> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'ToneChat',
+                          'BilinChat',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,

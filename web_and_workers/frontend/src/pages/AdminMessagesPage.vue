@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import api from '../api.js';
 import SectionHeader from '../components/admin/SectionHeader.vue';
 import UiButton from '../components/ui/Button.vue';
+import { confirmDialog } from '../utils/dialog.js';
 
 const router = useRouter();
 const loading = ref(false);
@@ -100,7 +101,14 @@ async function deleteMessage(item) {
   if (!item?.id || deletingIds.value.has(item.id)) {
     return;
   }
-  if (!window.confirm('确认撤回并删除这条消息吗？删除后所有成员端都会同步移除。')) {
+  if (
+    !(await confirmDialog({
+      title: '撤回并删除消息',
+      message: '确认撤回并删除这条消息吗？删除后所有成员端都会同步移除，此操作不可恢复。',
+      confirmText: '撤回并删除',
+      tone: 'danger'
+    }))
+  ) {
     return;
   }
   const next = new Set(deletingIds.value);
@@ -124,7 +132,14 @@ async function deleteDm(dm) {
   if (!dm?.id || deletingDmIds.value.has(dm.id)) {
     return;
   }
-  if (!window.confirm(`确认删除私信会话「${dm.participants || dm.name}」吗？所有消息对双方均不可见，此操作不可恢复。`)) {
+  if (
+    !(await confirmDialog({
+      title: '删除私信会话',
+      message: `确认删除私信会话「${dm.participants || dm.name}」吗？所有消息对双方均不可见，此操作不可恢复。`,
+      confirmText: '删除私信会话',
+      tone: 'danger'
+    }))
+  ) {
     return;
   }
   const next = new Set(deletingDmIds.value);
@@ -145,7 +160,14 @@ async function deleteDm(dm) {
 }
 
 async function removeChannel(channel) {
-  if (!window.confirm(`确认删除群组 ${channel.name} 吗？`)) {
+  if (
+    !(await confirmDialog({
+      title: '删除群组',
+      message: `确认删除群组 ${channel.name} 吗？此操作不可恢复。`,
+      confirmText: '删除群组',
+      tone: 'danger'
+    }))
+  ) {
     return;
   }
   error.value = '';

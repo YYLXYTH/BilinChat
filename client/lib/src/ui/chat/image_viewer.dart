@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
+import 'package:flutter/gestures.dart'
+    show kSecondaryMouseButton, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -18,7 +19,7 @@ class ImageViewerItem {
   final Attachment attachment;
 }
 
-/// QQ-style fullscreen image viewer: zoom / pan / rotate, keyboard shortcuts,
+/// QQ-style fullscreen image viewer: zoom / pan / rotate,
 /// prev/next navigation and a floating bottom toolbar.
 class ImageViewer extends StatefulWidget {
   const ImageViewer({
@@ -51,8 +52,9 @@ class ImageViewer extends StatefulWidget {
       barrierDismissible: false,
       barrierLabel: '图片查看器',
       barrierColor: Colors.black,
-      transitionDuration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       pageBuilder: (ctx, _, __) => ImageViewer(
         controller: controller,
         items: items,
@@ -101,11 +103,16 @@ class _ImageViewerState extends State<ImageViewer> {
   double _gestureStartScale = 1.0;
   Offset _gestureStartOffset = Offset.zero;
   Offset _gestureStartFocal = Offset.zero;
+  bool _gestureMultiTouch = false;
+  bool _gestureStartedZoomed = false;
+  double _swipeDx = 0;
+  static const double _swipeFlingVelocity = 320.0;
 
   ImageViewerItem get _item => widget.items[_index];
   bool get _hasMultiple => widget.items.length > 1;
   double get _minScale => math.min(_fitScale, 1.0);
   double get _maxScale => math.max(_maxZoom, _fitScale);
+  bool get _isZoomed => _displayScale > _fitScale * 1.02 + 0.0001;
 
   @override
   void initState() {
@@ -178,9 +185,8 @@ class _ImageViewerState extends State<ImageViewer> {
     );
   }
 
-  Size _rotatedSize(Size natural) => _rotation.isOdd
-      ? Size(natural.height, natural.width)
-      : natural;
+  Size _rotatedSize(Size natural) =>
+      _rotation.isOdd ? Size(natural.height, natural.width) : natural;
 
   double _computeFit(Size natural, Size viewport) {
     if (natural.width <= 0 || natural.height <= 0) return 1.0;
@@ -222,8 +228,7 @@ class _ImageViewerState extends State<ImageViewer> {
     if ((target - _displayScale).abs() < 0.0001) return;
     setState(() {
       if (focal != null && !_viewport.isEmpty) {
-        final p = focal -
-            Offset(_viewport.width / 2, _viewport.height / 2);
+        final p = focal - Offset(_viewport.width / 2, _viewport.height / 2);
         final ratio = target / _displayScale;
         _offset = p - (p - _offset) * ratio;
       }
@@ -295,6 +300,9 @@ class _ImageViewerState extends State<ImageViewer> {
       _index = wrapped;
       _rotation = 0;
       _offset = Offset.zero;
+      _swipeDx = 0;
+      _gestureMultiTouch = false;
+      _gestureStartedZoomed = false;
       if (size != null && !_viewport.isEmpty) {
         _fitScale = _computeFit(size, _viewport);
         _displayScale = _fitScale;
@@ -322,25 +330,123 @@ class _ImageViewerState extends State<ImageViewer> {
     _gestureStartScale = _displayScale;
     _gestureStartOffset = _offset;
     _gestureStartFocal = details.localFocalPoint;
+    _gestureMultiTouch = details.pointerCount > 1;
+    _gestureStartedZoomed = _isZoomed;
+    _swipeDx = 0;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final natural = _sizes[_index];
     if (natural == null) return;
+    if (details.pointerCount > 1) _gestureMultiTouch = true;
+    final scaleChanged = (details.scale - 1.0).abs() > 0.001;
+    if (!_gestureMultiTouch && !_gestureStartedZoomed && !scaleChanged) {
+      // Single-finger drag at fit scale: horizontal swipe to page.
+      final delta = details.localFocalPoint - _gestureStartFocal;
+      final limit = math.min(72.0, _viewport.width * 0.2);
+      setState(() {
+        _swipeDx = delta.dx;
+        if (_hasMultiple && delta.dx.abs() > delta.dy.abs()) {
+          _offset = Offset(
+            (delta.dx * 0.35).clamp(-limit, limit).toDouble(),
+            0,
+          );
+        } else if (_offset != Offset.zero) {
+          _offset = Offset.zero;
+        }
+      });
+      return;
+    }
     final nextScale = _clampScale(_gestureStartScale * details.scale);
     final center = Offset(_viewport.width / 2, _viewport.height / 2);
     final startP = _gestureStartFocal - center;
     final ratio = _gestureStartScale == 0
         ? 1.0
         : nextScale / _gestureStartScale;
-    final offsetFromScale =
-        startP - (startP - _gestureStartOffset) * ratio;
-    final nextOffset = offsetFromScale +
-        (details.localFocalPoint - _gestureStartFocal);
+    final offsetFromScale = startP - (startP - _gestureStartOffset) * ratio;
+    final nextOffset =
+        offsetFromScale + (details.localFocalPoint - _gestureStartFocal);
     setState(() {
       _displayScale = nextScale;
       _offset = _clampOffset(nextOffset, natural);
     });
+  }
+
+  void _onScaleEnd(ScaleEndDetails details) {
+    final wasMultiTouch = _gestureMultiTouch;
+    final startedZoomed = _gestureStartedZoomed;
+    _gestureMultiTouch = false;
+    _gestureStartedZoomed = false;
+    final natural = _sizes[_index];
+    if (natural == null) {
+      _swipeDx = 0;
+      return;
+    }
+    final vx = details.velocity.pixelsPerSecond.dx;
+    if (startedZoomed || _isZoomed) {
+      // Zoomed: panning has priority; a fling outward at the horizontal
+      // boundary switches to the adjacent image when available.
+      if (startedZoomed && _isZoomed && _hasMultiple && !wasMultiTouch) {
+        final rotated = _rotatedSize(natural);
+        final avail = _available(_viewport);
+        final w = rotated.width * _displayScale;
+        final maxX = math.max(0.0, (w - avail.width) / 2) + 48.0;
+        final atLeft = _offset.dx <= -maxX + 1.0;
+        final atRight = _offset.dx >= maxX - 1.0;
+        if (vx >= _swipeFlingVelocity && atLeft) {
+          _goTo(_index - 1);
+          return;
+        }
+        if (vx <= -_swipeFlingVelocity && atRight) {
+          _goTo(_index + 1);
+          return;
+        }
+      }
+      return;
+    }
+
+    final dx = _swipeDx;
+    _swipeDx = 0;
+    if (_hasMultiple) {
+      final threshold = math.min(72.0, _viewport.width * 0.16);
+      final flingRight = vx >= _swipeFlingVelocity;
+      final flingLeft = vx <= -_swipeFlingVelocity;
+      final swipeRight = dx >= threshold;
+      final swipeLeft = dx <= -threshold;
+      if ((flingRight || swipeRight) && !(flingLeft || swipeLeft)) {
+        _goTo(_index - 1);
+        return;
+      }
+      if ((flingLeft || swipeLeft) && !(flingRight || swipeRight)) {
+        _goTo(_index + 1);
+        return;
+      }
+    }
+    if (_offset != Offset.zero) {
+      setState(() => _offset = Offset.zero);
+    }
+  }
+
+  void _onTapUp(TapUpDetails details) {
+    if (_isZoomed) return;
+    final natural = _sizes[_index];
+    if (natural != null) {
+      final rotated = _rotatedSize(natural);
+      final center =
+          Offset(_viewport.width / 2, _viewport.height / 2) + _offset;
+      final imageRect = Rect.fromCenter(
+        center: center,
+        width: rotated.width * _displayScale,
+        height: rotated.height * _displayScale,
+      );
+      if (imageRect.contains(details.localPosition)) return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
+  void _onLongPressStart(LongPressStartDetails details) {
+    HapticFeedback.selectionClick();
+    unawaited(_showContextMenu(details.globalPosition));
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -360,8 +466,8 @@ class _ImageViewerState extends State<ImageViewer> {
       _goTo(_index + 1);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.add ||
-        key == LogicalKeyboardKey.equal ||
+    if (key == LogicalKeyboardKey.equal ||
+        key == LogicalKeyboardKey.add ||
         key == LogicalKeyboardKey.numpadAdd) {
       _zoomBy(1.25);
       return KeyEventResult.handled;
@@ -380,10 +486,34 @@ class _ImageViewerState extends State<ImageViewer> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyR) {
-      _rotate(event is KeyDownEvent ? 1 : 0);
+      _rotate(1);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  int? _secondaryPointer;
+  Offset _secondaryDown = Offset.zero;
+
+  void _onPointerDown(PointerDownEvent event) {
+    if ((event.buttons & kSecondaryMouseButton) != 0) {
+      _secondaryPointer = event.pointer;
+      _secondaryDown = event.position;
+    }
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    if (_secondaryPointer != event.pointer) return;
+    _secondaryPointer = null;
+    if ((event.position - _secondaryDown).distance <= 8) {
+      final box = context.findRenderObject() as RenderBox?;
+      final global = box?.localToGlobal(event.localPosition) ?? event.position;
+      unawaited(_showContextMenu(global));
+    }
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    if (_secondaryPointer == event.pointer) _secondaryPointer = null;
   }
 
   // ---------------------------------------------------------------------------
@@ -539,9 +669,9 @@ class _ImageViewerState extends State<ImageViewer> {
               _viewport = viewport;
             }
             final percent = (_displayScale * 100).round();
-            final atFit =
-                (_displayScale - _fitScale).abs() <= _fitScale * 0.02;
+            final atFit = (_displayScale - _fitScale).abs() <= _fitScale * 0.02;
             final atActual = (_displayScale - 1.0).abs() <= 0.01;
+            final narrow = viewport.width < 520;
             return Stack(
               children: [
                 Positioned.fill(child: _buildStage(natural, failed)),
@@ -569,7 +699,7 @@ class _ImageViewerState extends State<ImageViewer> {
                           const Spacer(),
                           _CircleButton(
                             icon: Icons.close_rounded,
-                            tooltip: '关闭 (Esc)',
+                            tooltip: '关闭',
                             onTap: () => Navigator.of(context).maybePop(),
                           ),
                         ],
@@ -585,7 +715,7 @@ class _ImageViewerState extends State<ImageViewer> {
                     child: Center(
                       child: _NavArrow(
                         icon: Icons.chevron_left_rounded,
-                        tooltip: '上一张 (←)',
+                        tooltip: '上一张',
                         onTap: () => _goTo(_index - 1),
                       ),
                     ),
@@ -598,7 +728,7 @@ class _ImageViewerState extends State<ImageViewer> {
                     child: Center(
                       child: _NavArrow(
                         icon: Icons.chevron_right_rounded,
-                        tooltip: '下一张 (→)',
+                        tooltip: '下一张',
                         onTap: () => _goTo(_index + 1),
                       ),
                     ),
@@ -610,13 +740,30 @@ class _ImageViewerState extends State<ImageViewer> {
                   child: SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
+                      padding: EdgeInsets.only(
+                        bottom: 12,
+                        left: narrow ? 6 : 12,
+                        right: narrow ? 6 : 12,
+                      ),
                       child: Center(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: _buildToolbar(percent, atFit, atActual),
-                        ),
+                        child: narrow
+                            ? _buildToolbar(
+                                percent,
+                                atFit,
+                                atActual,
+                                narrow: true,
+                                viewportWidth: viewport.width,
+                              )
+                            : SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: _buildToolbar(
+                                  percent,
+                                  atFit,
+                                  atActual,
+                                  narrow: false,
+                                  viewportWidth: viewport.width,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -637,8 +784,11 @@ class _ImageViewerState extends State<ImageViewer> {
       content = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.broken_image_outlined,
-              size: 46, color: Colors.white54),
+          const Icon(
+            Icons.broken_image_outlined,
+            size: 46,
+            color: Colors.white54,
+          ),
           const SizedBox(height: 10),
           const Text(
             '图片加载失败',
@@ -672,10 +822,7 @@ class _ImageViewerState extends State<ImageViewer> {
             ),
           ),
           SizedBox(height: 12),
-          Text(
-            '加载中…',
-            style: TextStyle(color: Colors.white60, fontSize: 12.5),
-          ),
+          Text('加载中…', style: TextStyle(color: Colors.white60, fontSize: 12.5)),
         ],
       );
     } else {
@@ -696,6 +843,29 @@ class _ImageViewerState extends State<ImageViewer> {
                 fit: BoxFit.fill,
                 filterQuality: FilterQuality.medium,
                 gaplessPlayback: true,
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  final total = loadingProgress.expectedTotalBytes;
+                  final progress = total != null && total > 0
+                      ? (loadingProgress.cumulativeBytesLoaded / total)
+                            .clamp(0.0, 1.0)
+                            .toDouble()
+                      : null;
+                  return ColoredBox(
+                    color: Colors.black26,
+                    child: Center(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          value: progress,
+                          strokeWidth: 2.4,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  );
+                },
                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
             ),
@@ -706,13 +876,17 @@ class _ImageViewerState extends State<ImageViewer> {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTapUp: _onTapUp,
       onDoubleTap: _toggleZoom,
-      onSecondaryTapDown: (d) => unawaited(
-        _showContextMenu(d.globalPosition),
-      ),
+      onLongPressStart: _onLongPressStart,
       onScaleStart: _onScaleStart,
       onScaleUpdate: _onScaleUpdate,
+      onScaleEnd: _onScaleEnd,
       child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _onPointerDown,
+        onPointerUp: _onPointerUp,
+        onPointerCancel: _onPointerCancel,
         onPointerSignal: _onPointerSignal,
         child: ClipRect(
           child: ColoredBox(
@@ -724,9 +898,16 @@ class _ImageViewerState extends State<ImageViewer> {
     );
   }
 
-  Widget _buildToolbar(int percent, bool atFit, bool atActual) {
+  Widget _buildToolbar(
+    int percent,
+    bool atFit,
+    bool atActual, {
+    required bool narrow,
+    required double viewportWidth,
+  }) {
+    final showRotateInBar = !narrow || viewportWidth >= 400;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
         color: const Color(0xD91C1E22),
         borderRadius: BorderRadius.circular(16),
@@ -744,11 +925,11 @@ class _ImageViewerState extends State<ImageViewer> {
         children: [
           _ViewerToolButton(
             icon: Icons.remove_rounded,
-            tooltip: '缩小 (-)',
+            tooltip: '缩小',
             onTap: () => _zoomBy(0.8),
           ),
           SizedBox(
-            width: 52,
+            width: narrow ? 46 : 52,
             child: Text(
               '$percent%',
               textAlign: TextAlign.center,
@@ -763,59 +944,85 @@ class _ImageViewerState extends State<ImageViewer> {
           ),
           _ViewerToolButton(
             icon: Icons.add_rounded,
-            tooltip: '放大 (+)',
+            tooltip: '放大',
             onTap: () => _zoomBy(1.25),
           ),
-          _toolbarDivider(),
-          _ViewerTextButton(
-            label: '1:1',
-            tooltip: '实际大小 (1)',
-            active: atActual,
-            onTap: _actualSize,
-          ),
-          const SizedBox(width: 2),
-          _ViewerTextButton(
-            label: '适屏',
-            tooltip: '适应窗口 (0)',
-            active: atFit,
-            onTap: _fit,
-          ),
-          _toolbarDivider(),
-          _ViewerToolButton(
-            icon: Icons.rotate_left_rounded,
-            tooltip: '向左旋转',
-            onTap: () => _rotate(-1),
-          ),
-          _ViewerToolButton(
-            icon: Icons.rotate_right_rounded,
-            tooltip: '向右旋转',
-            onTap: () => _rotate(1),
-          ),
-          _toolbarDivider(),
-          _ViewerToolButton(
-            icon: Icons.file_download_outlined,
-            tooltip: '另存为',
-            onTap: () => _saveAs(),
-          ),
-          _ViewerToolButton(
-            icon: Icons.share_rounded,
-            tooltip: '分享',
-            onTap: () => _shareImage(),
-          ),
-          _buildMoreMenu(),
+          _toolbarDivider(narrow: narrow),
+          if (!narrow) ...[
+            _ViewerTextButton(
+              label: '1:1',
+              tooltip: '实际大小',
+              active: atActual,
+              onTap: _actualSize,
+            ),
+            const SizedBox(width: 2),
+            _ViewerTextButton(
+              label: '适屏',
+              tooltip: '适应窗口',
+              active: atFit,
+              onTap: _fit,
+            ),
+            _toolbarDivider(),
+            _ViewerToolButton(
+              icon: Icons.rotate_left_rounded,
+              tooltip: '向左旋转',
+              onTap: () => _rotate(-1),
+            ),
+            _ViewerToolButton(
+              icon: Icons.rotate_right_rounded,
+              tooltip: '向右旋转',
+              onTap: () => _rotate(1),
+            ),
+            _toolbarDivider(),
+            _ViewerToolButton(
+              icon: Icons.file_download_outlined,
+              tooltip: '另存为',
+              onTap: () => _saveAs(),
+            ),
+            _ViewerToolButton(
+              icon: Icons.share_rounded,
+              tooltip: '分享',
+              onTap: () => _shareImage(),
+            ),
+            _buildMoreMenu(),
+          ] else ...[
+            _ViewerTextButton(
+              label: '适屏',
+              tooltip: '适应窗口',
+              active: atFit,
+              onTap: _fit,
+            ),
+            const SizedBox(width: 2),
+            _ViewerTextButton(
+              label: '1:1',
+              tooltip: '实际大小',
+              active: atActual,
+              onTap: _actualSize,
+            ),
+            if (showRotateInBar) ...[
+              _toolbarDivider(narrow: true),
+              _ViewerToolButton(
+                icon: Icons.rotate_right_rounded,
+                tooltip: '旋转',
+                onTap: () => _rotate(1),
+              ),
+            ],
+            _toolbarDivider(narrow: true),
+            _buildMoreMenu(narrow: true),
+          ],
         ],
       ),
     );
   }
 
-  Widget _toolbarDivider() => Container(
-        width: 1,
-        height: 20,
-        margin: const EdgeInsets.symmetric(horizontal: 5),
-        color: Colors.white.withValues(alpha: 0.14),
-      );
+  Widget _toolbarDivider({bool narrow = false}) => Container(
+    width: 1,
+    height: 22,
+    margin: EdgeInsets.symmetric(horizontal: narrow ? 3 : 5),
+    color: Colors.white.withValues(alpha: 0.14),
+  );
 
-  Widget _buildMoreMenu() {
+  Widget _buildMoreMenu({bool narrow = false}) {
     return PopupMenuButton<String>(
       tooltip: '更多',
       padding: EdgeInsets.zero,
@@ -829,6 +1036,12 @@ class _ImageViewerState extends State<ImageViewer> {
       ),
       onSelected: (value) {
         switch (value) {
+          case 'rotate_left':
+            _rotate(-1);
+            break;
+          case 'rotate_right':
+            _rotate(1);
+            break;
           case 'open':
             _openExternally();
             break;
@@ -847,22 +1060,24 @@ class _ImageViewerState extends State<ImageViewer> {
         }
       },
       itemBuilder: (ctx) => <PopupMenuEntry<String>>[
+        if (narrow) ...[
+          _menuItem('rotate_left', Icons.rotate_left_rounded, '向左旋转'),
+          _menuItem('rotate_right', Icons.rotate_right_rounded, '向右旋转'),
+        ],
         _menuItem('open', Icons.open_in_new_rounded, '使用系统图片查看器打开'),
         _menuItem('copy', Icons.link_rounded, '复制图片链接'),
         _menuItem('share', Icons.share_rounded, '分享'),
         _menuItem('forward', Icons.shortcut_rounded, '转发'),
         _menuItem('save', Icons.save_alt_rounded, '另存为'),
       ],
-      child: const _ViewerToolbarIcon(
-        icon: Icons.more_horiz_rounded,
-      ),
+      child: const _ViewerToolbarIcon(icon: Icons.more_horiz_rounded),
     );
   }
 
   PopupMenuItem<String> _menuItem(String value, IconData icon, String label) {
     return PopupMenuItem<String>(
       value: value,
-      height: 38,
+      height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -939,8 +1154,8 @@ class _CircleButtonState extends State<_CircleButton> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
-            width: 36,
-            height: 36,
+            width: 44,
+            height: 44,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: _hover
@@ -1028,16 +1243,16 @@ class _ViewerToolbarIconState extends State<_ViewerToolbarIcon> {
       onExit: (_) => setState(() => _hover = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 110),
-        width: 34,
-        height: 32,
+        width: 44,
+        height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: _hover
               ? Colors.white.withValues(alpha: 0.14)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(widget.icon, size: 19, color: Colors.white),
+        child: Icon(widget.icon, size: 21, color: Colors.white),
       ),
     );
   }
@@ -1074,16 +1289,16 @@ class _ViewerToolButtonState extends State<_ViewerToolButton> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 110),
-            width: 34,
-            height: 32,
+            width: 44,
+            height: 44,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: _hover
                   ? Colors.white.withValues(alpha: 0.14)
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(widget.icon, size: 19, color: Colors.white),
+            child: Icon(widget.icon, size: 21, color: Colors.white),
           ),
         ),
       ),
@@ -1125,15 +1340,16 @@ class _ViewerTextButtonState extends State<_ViewerTextButton> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 110),
-            height: 32,
+            height: 44,
+            constraints: const BoxConstraints(minWidth: 44),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: active
                   ? Colors.white.withValues(alpha: 0.2)
                   : (_hover
-                      ? Colors.white.withValues(alpha: 0.14)
-                      : Colors.transparent),
+                        ? Colors.white.withValues(alpha: 0.14)
+                        : Colors.transparent),
               borderRadius: BorderRadius.circular(9),
               border: active
                   ? Border.all(color: Colors.white.withValues(alpha: 0.3))

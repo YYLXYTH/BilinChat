@@ -1,5 +1,4 @@
-# Legacy Worker service name kept to avoid creating a new production Worker during rename cleanup.
-name = "cfchat"
+name = "bilinchat"
 main = "worker/src/index.js"
 compatibility_date = "2026-04-05"
 compatibility_flags = ["nodejs_compat"]
@@ -9,13 +8,12 @@ compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
-# Legacy D1 resource name kept intentionally; do not rename without a data migration plan.
-database_name = "cfchat-db"
-database_id = "9d838968-1e28-417f-9423-954cff0e6e82"
+database_name = "bilinchat-db"
+database_id = "65821cf2-2852-49af-a050-9ca8c82f4895"
 
 [[kv_namespaces]]
 binding = "SESSIONS"
-id = "cdecdbfb8dab459b89fc3d7595063a2a"
+id = "f8aa615cc0e940f38e7768067a980cce"
 
 [[durable_objects.bindings]]
 name = "CHANNEL_ROOM"
@@ -56,7 +54,7 @@ new_sqlite_classes = ["CallRoom"]
 
 [[r2_buckets]]
 binding = "FILES"
-bucket_name = "edgechat-files"
+bucket_name = "bilinchat-files"
 
 [assets]
 directory = "./frontend/dist"

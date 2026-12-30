@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
@@ -57,34 +56,164 @@ String shellErrText(Object error, {String fallback = '操作失败，请稍后�
   return raw.isEmpty ? fallback : raw;
 }
 
-/// Flat toast via the app ScaffoldMessenger (no emoji, single line friendly).
+enum ShellToastKind { info, success, error }
+
+const Duration _kShellToastInfoDuration = Duration(milliseconds: 2600);
+const Duration _kShellToastErrorMinDuration = Duration(seconds: 6);
+
+Duration _shellErrorToastDuration(Duration? requested) {
+  if (requested == null || requested < _kShellToastErrorMinDuration) {
+    return _kShellToastErrorMinDuration;
+  }
+  return requested;
+}
+
+/// Backwards-compatible flat toast (ordinary / informational feedback).
+/// Replaces any currently visible ordinary toast.
 void shellToast(BuildContext context, String message) {
+  shellShowToast(context, message);
+}
+
+/// Success-flavoured flat toast with a subtle check icon.
+void shellSuccessToast(BuildContext context, String message) {
+  shellShowToast(context, message, kind: ShellToastKind.success);
+}
+
+/// Error toast: visually distinct (danger surface, icon, bold text), stays
+/// visible for at least 6 seconds, and can offer a retry action.
+///
+/// Errors deliberately do NOT call `hideCurrentSnackBar()`; they queue behind
+/// any visible toast so an earlier message/error is not silently overwritten.
+void shellErrorToast(
+  BuildContext context,
+  String message, {
+  VoidCallback? onRetry,
+  String retryLabel = '重试',
+  Duration? duration,
+}) {
+  shellShowToast(
+    context,
+    message,
+    kind: ShellToastKind.error,
+    onRetry: onRetry,
+    retryLabel: retryLabel,
+    duration: _shellErrorToastDuration(duration),
+  );
+}
+
+/// Unified toast entry point. Ordinary toasts keep the old replace behavior;
+/// error toasts always queue and enforce the 6 second minimum duration.
+void shellShowToast(
+  BuildContext context,
+  String message, {
+  ShellToastKind kind = ShellToastKind.info,
+  VoidCallback? onRetry,
+  String retryLabel = '重试',
+  Duration? duration,
+}) {
   final clean = message.trim();
   if (clean.isEmpty || !context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(clean, maxLines: 3, overflow: TextOverflow.ellipsis),
-        duration: const Duration(milliseconds: 2600),
-      ),
+  final c = FlatColors.of(context);
+  final isError = kind == ShellToastKind.error;
+  final effectiveDuration = isError
+      ? _shellErrorToastDuration(duration)
+      : (duration ?? _kShellToastInfoDuration);
+
+  final text = Text(
+    clean,
+    maxLines: 3,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      color: isError ? c.danger : c.textPrimary,
+      fontSize: 14,
+      fontWeight: isError ? FontWeight.w600 : FontWeight.w400,
+    ),
+  );
+
+  final Widget content;
+  if (isError) {
+    content = Row(
+      children: [
+        Icon(Icons.error_outline_rounded, size: 18, color: c.danger),
+        const SizedBox(width: 8),
+        Expanded(child: text),
+      ],
     );
+  } else if (kind == ShellToastKind.success) {
+    content = Row(
+      children: [
+        Icon(Icons.check_circle_outline_rounded, size: 18, color: c.success),
+        const SizedBox(width: 8),
+        Expanded(child: text),
+      ],
+    );
+  } else {
+    content = text;
+  }
+
+  final snack = SnackBar(
+    content: content,
+    duration: effectiveDuration,
+    backgroundColor: isError ? c.dangerSoft : c.bgElevated,
+    elevation: isError ? 6 : 3,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: isError
+          ? BorderSide(color: c.danger.withValues(alpha: 0.55), width: 1.2)
+          : BorderSide.none,
+    ),
+    action: isError && onRetry != null
+        ? SnackBarAction(
+            label: retryLabel,
+            textColor: c.accent,
+            onPressed: onRetry,
+          )
+        : null,
+  );
+
+  if (isError) {
+    // Queue errors instead of hiding the toast that is currently visible.
+    messenger.showSnackBar(snack);
+  } else {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(snack);
+  }
 }
 
-/// Runs [action] and reports thrown errors as a toast. Never rethrows.
+/// Runs [action] and reports thrown errors as an error toast with retry.
+/// Never rethrows. Retry re-runs [action] unless [onRetry] is provided.
 Future<bool> shellGuard(
   BuildContext context,
   Future<void> Function() action, {
   String fallback = '操作失败，请稍后重试',
+  VoidCallback? onRetry,
 }) async {
   try {
     await action();
     return true;
   } catch (e) {
-    if (context.mounted)
-      shellToast(context, shellErrText(e, fallback: fallback));
+    if (context.mounted) {
+      void retry() {
+        if (!context.mounted) return;
+        unawaited(
+          shellGuard(
+            context,
+            action,
+            fallback: fallback,
+            onRetry: onRetry,
+          ),
+        );
+      }
+
+      shellErrorToast(
+        context,
+        shellErrText(e, fallback: fallback),
+        onRetry: onRetry ?? retry,
+      );
+    }
     return false;
   }
 }
@@ -183,8 +312,10 @@ class ShellModalFrame extends StatelessWidget {
   }
 }
 
-/// Small 30-32px square icon button with hover/pressed feedback.
-class ShellIconAction extends StatefulWidget {
+/// Small 30-32px square icon button with hover/pressed/focus feedback.
+/// Keyboard focusable, screen-reader labelled via [tooltip], and expands its
+/// hit target to at least 44dp on mobile without changing its visual size.
+class ShellIconAction extends StatelessWidget {
   const ShellIconAction({
     super.key,
     required this.icon,
@@ -195,6 +326,8 @@ class ShellIconAction extends StatefulWidget {
     this.color,
     this.active = false,
     this.badge = false,
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final IconData icon;
@@ -205,44 +338,39 @@ class ShellIconAction extends StatefulWidget {
   final Color? color;
   final bool active;
   final bool badge;
-
-  @override
-  State<ShellIconAction> createState() => _ShellIconActionState();
-}
-
-class _ShellIconActionState extends State<ShellIconAction> {
-  bool _hover = false;
+  final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
-    final enabled = widget.onTap != null;
-    final fg = widget.active
-        ? (widget.color ?? c.accent)
-        : (widget.color ?? (_hover ? c.textPrimary : c.textSecondary));
-    Widget child = MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: widget.size,
-          height: widget.size,
-          decoration: BoxDecoration(
-            color: widget.active
-                ? c.accentSoft
-                : (_hover && enabled ? c.bgHover : Colors.transparent),
-            borderRadius: BorderRadius.circular(9),
-          ),
-          alignment: Alignment.center,
+    final enabled = onTap != null;
+    final fg = active
+        ? (color ?? c.accent)
+        : (color ?? c.textSecondary);
+    return UiPressable(
+      onTap: onTap,
+      semanticLabel: tooltip.isNotEmpty ? tooltip : null,
+      tooltip: tooltip,
+      borderRadius: 9,
+      mobileMinExtent: 44,
+      desktopMinExtent: 0,
+      backgroundColor: active ? c.accentSoft : null,
+      hoverColor: active ? c.accentSoft : c.bgHover,
+      focusColor: c.accent.withValues(alpha: 0.14),
+      focusNode: focusNode,
+      autofocus: autofocus,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: SizedBox(
+          width: size,
+          height: size,
           child: Stack(
             clipBehavior: Clip.none,
+            alignment: Alignment.center,
             children: [
-              Icon(widget.icon, size: widget.iconSize, color: fg),
-              if (widget.badge)
+              Icon(icon, size: iconSize, color: fg),
+              if (badge)
                 Positioned(
                   right: -2,
                   top: -1,
@@ -260,11 +388,6 @@ class _ShellIconActionState extends State<ShellIconAction> {
         ),
       ),
     );
-    child = Opacity(opacity: enabled ? 1 : 0.45, child: child);
-    if (widget.tooltip.isNotEmpty) {
-      child = Tooltip(message: widget.tooltip, child: child);
-    }
-    return child;
   }
 }
 
@@ -304,12 +427,15 @@ class ShellSearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
+    final isDesktop = uiIsDesktopPlatform();
+    final effectiveHeight = isDesktop ? height : (height < 44 ? 44.0 : height);
+    final suffixExtent = isDesktop ? 30.0 : 44.0;
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
       borderSide: BorderSide(color: c.border),
     );
     return SizedBox(
-      height: height,
+      height: effectiveHeight,
       child: TextField(
         controller: controller,
         focusNode: focusNode,
@@ -330,13 +456,14 @@ class ShellSearchField extends StatelessWidget {
             horizontal: 10,
             vertical: 8,
           ),
-          constraints: BoxConstraints(minHeight: height, maxHeight: height),
-          prefixIcon: prefixIcon == Icons.search
-              ? Icon(prefixIcon, size: 17, color: c.textMuted)
-              : Icon(prefixIcon, size: 17, color: c.textMuted),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 34,
-            minHeight: 30,
+          constraints: BoxConstraints(
+            minHeight: effectiveHeight,
+            maxHeight: effectiveHeight,
+          ),
+          prefixIcon: Icon(prefixIcon, size: 17, color: c.textMuted),
+          prefixIconConstraints: BoxConstraints(
+            minWidth: isDesktop ? 34 : 40,
+            minHeight: isDesktop ? 30 : 44,
           ),
           suffixIcon: showClear && onClear != null
               ? Padding(
@@ -345,15 +472,15 @@ class ShellSearchField extends StatelessWidget {
                     icon: Icons.close,
                     tooltip: '清除搜索',
                     onTap: onClear,
-                    size: 26,
+                    size: isDesktop ? 26 : 32,
                     iconSize: 14,
                   ),
                 )
               : null,
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 30,
-            minHeight: 28,
-            maxHeight: 30,
+          suffixIconConstraints: BoxConstraints(
+            minWidth: suffixExtent,
+            minHeight: isDesktop ? 28 : 44,
+            maxHeight: suffixExtent,
           ),
           border: border,
           enabledBorder: border,
@@ -368,54 +495,70 @@ class ShellSearchField extends StatelessWidget {
   }
 }
 
-/// Flat 38x22 switch matching `.flat-switch`.
+/// Flat 38x22 switch matching `.flat-switch`. Keyboard focusable (Enter/Space
+/// toggles) and exposed to screen readers as a toggle control.
 class ShellFlatSwitch extends StatelessWidget {
   const ShellFlatSwitch({
     super.key,
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.semanticLabel,
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
   final bool enabled;
+  final String? semanticLabel;
+  final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
     final canTap = enabled && onChanged != null;
+    final track = value ? c.accentFill : c.bgActive;
+    final thumbBorder = value ? Colors.transparent : c.borderStrong;
     return Opacity(
       opacity: enabled ? 1 : 0.6,
-      child: MouseRegion(
-        cursor: canTap ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: canTap ? () => onChanged!(!value) : null,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            width: 38,
-            height: 22,
-            padding: const EdgeInsets.all(2),
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+      child: UiPressable(
+        onTap: canTap ? () => onChanged!(!value) : null,
+        semanticLabel: semanticLabel,
+        toggled: value,
+        borderRadius: 11,
+        mobileMinExtent: 44,
+        desktopMinExtent: 0,
+        backgroundColor: Colors.transparent,
+        hoverColor: c.accent.withValues(alpha: 0.08),
+        focusColor: c.accent.withValues(alpha: 0.12),
+        focusNode: focusNode,
+        autofocus: autofocus,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          width: 38,
+          height: 22,
+          padding: const EdgeInsets.all(2),
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: track,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Container(
+            width: 18,
+            height: 18,
             decoration: BoxDecoration(
-              color: value ? c.accentFill : c.bgActive,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    blurRadius: 3,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: thumbBorder, width: 1),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 3,
+                  offset: const Offset(0, 1),
+                ),
+              ],
             ),
           ),
         ),
@@ -425,7 +568,8 @@ class ShellFlatSwitch extends StatelessWidget {
 }
 
 /// Flat text link button (.rsp-text-btn / .rsp-text-btn--danger).
-class ShellTextButton extends StatefulWidget {
+/// Keyboard focusable with a visible focus ring and >= 44dp mobile hit target.
+class ShellTextButton extends StatelessWidget {
   const ShellTextButton({
     super.key,
     required this.label,
@@ -435,6 +579,9 @@ class ShellTextButton extends StatefulWidget {
     this.fontWeight = FontWeight.w500,
     this.color,
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+    this.semanticLabel,
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final String label;
@@ -444,47 +591,36 @@ class ShellTextButton extends StatefulWidget {
   final FontWeight fontWeight;
   final Color? color;
   final EdgeInsetsGeometry padding;
-
-  @override
-  State<ShellTextButton> createState() => _ShellTextButtonState();
-}
-
-class _ShellTextButtonState extends State<ShellTextButton> {
-  bool _hover = false;
+  final String? semanticLabel;
+  final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
-    final enabled = widget.onTap != null;
-    final fg = widget.color ?? (widget.danger ? c.danger : c.accent);
-    Color? bg;
-    if (enabled && _hover) {
-      bg = widget.danger ? c.dangerSoft : c.accentSoft;
-    }
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          padding: widget.padding,
-          decoration: BoxDecoration(
-            color: bg ?? Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            widget.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: widget.fontSize,
-              fontWeight: widget.fontWeight,
-              color: fg,
-              height: 1.25,
-            ),
-          ),
+    final fg = color ?? (danger ? c.danger : c.accent);
+    final tint = danger ? c.dangerSoft : c.accentSoft;
+    return UiPressable(
+      onTap: onTap,
+      semanticLabel: semanticLabel,
+      borderRadius: 6,
+      mobileMinExtent: 44,
+      desktopMinExtent: 0,
+      backgroundColor: Colors.transparent,
+      hoverColor: tint,
+      focusColor: tint,
+      padding: padding,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          color: fg,
+          height: 1.25,
         ),
       ),
     );
@@ -519,6 +655,7 @@ Future<bool> shellConfirm(
             UiButton(
               label: cancelLabel,
               variant: UiButtonVariant.secondary,
+              autofocus: true,
               onPressed: () => Navigator.of(ctx).pop(false),
             ),
             const SizedBox(width: 8),
@@ -527,6 +664,7 @@ Future<bool> shellConfirm(
               variant: danger
                   ? UiButtonVariant.destructive
                   : UiButtonVariant.primary,
+              semanticLabel: danger ? '$confirmLabel（危险操作）' : '',
               onPressed: () => Navigator.of(ctx).pop(true),
             ),
           ],
@@ -587,14 +725,14 @@ class ShellBrandMark extends StatelessWidget {
     if (url.isEmpty || shellIsSvgUrl(url)) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: CachedNetworkImage(
-        imageUrl: url,
+      child: Image.network(
+        url,
         width: size,
         height: size,
-        memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
-        fadeInDuration: Duration.zero,
         fit: BoxFit.cover,
-        errorWidget: (_, __, ___) => fallback,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => fallback,
       ),
     );
   }

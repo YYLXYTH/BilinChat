@@ -3,6 +3,7 @@ import { onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from './api.js';
 import { getStoredToken } from './auth-storage.js';
+import AppDialogHost from './components/ui/AppDialogHost.vue';
 import {
 	isInboxLeader,
 	startInbox,
@@ -171,4 +172,5 @@ onBeforeUnmount(() => {
       <component :is="Component" :key="route.matched[0]?.path || route.path" />
     </Transition>
   </router-view>
+  <AppDialogHost />
 </template>

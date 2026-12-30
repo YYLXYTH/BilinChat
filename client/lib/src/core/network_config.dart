@@ -2,7 +2,7 @@ import 'dart:io';
 
 /// Resolved proxy settings for the current process environment.
 ///
-/// Supports `TONECHAT_PROXY` (overrides everything), scheme-specific
+/// Supports `BILINCHAT_PROXY` (overrides everything), scheme-specific
 /// `HTTPS_PROXY` / `HTTP_PROXY`, generic `ALL_PROXY`, and `NO_PROXY`.
 /// Variable names are matched case-insensitively so both `HTTPS_PROXY` and
 /// `https_proxy` work on every platform.
@@ -60,7 +60,7 @@ class _ProxyConfig {
     }
 
     return _ProxyConfig(
-      overrideProxy: read('TONECHAT_PROXY'),
+      overrideProxy: read('BILINCHAT_PROXY'),
       httpProxy: firstOf(const ['HTTP_PROXY', 'http_proxy']),
       httpsProxy: firstOf(const ['HTTPS_PROXY', 'https_proxy']),
       allProxy: firstOf(const ['ALL_PROXY', 'all_proxy']),
@@ -134,7 +134,7 @@ class _ProxyConfig {
 
 final _ProxyConfig _cachedProxyConfig = _ProxyConfig.fromEnvironment();
 
-/// Whether any proxy environment variable (`TONECHAT_PROXY`, `HTTPS_PROXY`,
+/// Whether any proxy environment variable (`BILINCHAT_PROXY`, `HTTPS_PROXY`,
 /// `HTTP_PROXY`, `ALL_PROXY`) is configured for this process.
 bool get proxyConfigured => _cachedProxyConfig.hasProxy;
 

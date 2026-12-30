@@ -2,7 +2,7 @@ import { getRuntimeConfig } from './db.js';
 import { fetchOnlineDevices } from './presence.js';
 import { scheduleR2Delete } from './files.js';
 
-const INTERNAL_AUTH_HEADER = 'x-cfchat-internal-auth';
+const INTERNAL_AUTH_HEADER = 'x-bilinchat-internal-auth';
 
 function internalHeaders() {
   return {

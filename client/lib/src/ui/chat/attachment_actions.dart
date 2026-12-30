@@ -100,7 +100,7 @@ Future<String?> _pickSavePath(String safeName) async {
     return target;
   } catch (_) {
     if (Platform.isAndroid) rethrow;
-    final dir = Directory('${Directory.systemTemp.path}/tonechat_saved');
+    final dir = Directory('${Directory.systemTemp.path}/bilinchat_saved');
     if (!await dir.exists()) await dir.create(recursive: true);
     return '${dir.path}/${DateTime.now().millisecondsSinceEpoch}_$safeName';
   }

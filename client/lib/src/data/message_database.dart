@@ -69,7 +69,7 @@ class MessageDatabase {
   }
 
   static String _fileName(String serverUrl, int userId) =>
-      'tonechat_${_hash(serverUrl)}_${_uid(userId)}.db';
+      'bilinchat_${_hash(serverUrl)}_${_uid(userId)}.db';
 
   Future<Directory?> _resolveDirectory() async {
     if (directoryResolver != null) {
@@ -550,8 +550,8 @@ CREATE TABLE messages(
     try {
       final hash = _hash(serverUrl);
       final filePrefix = userId == null
-          ? 'tonechat_${hash}_'
-          : 'tonechat_${hash}_${_uid(userId)}.db';
+          ? 'bilinchat_${hash}_'
+          : 'bilinchat_${hash}_${_uid(userId)}.db';
       // Close open handles matching this server/user.
       final openKeys = _dbs.keys.where((k) {
         final parts = k.split('|');

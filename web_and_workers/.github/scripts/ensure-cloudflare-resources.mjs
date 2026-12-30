@@ -15,8 +15,8 @@ for (const key of requiredEnv) {
 const apiToken = process.env.CLOUDFLARE_API_TOKEN;
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 
-const LEGACY_D1_DATABASE_NAME = "cfchat-db";
-const LEGACY_KV_NAMESPACE_TITLE = "cfchat-sessions";
+const DEFAULT_D1_DATABASE_NAME = "bilinchat-db";
+const DEFAULT_KV_NAMESPACE_TITLE = "bilinchat-sessions";
 
 function readEnv(...names) {
   for (const name of names) {
@@ -29,13 +29,9 @@ function readEnv(...names) {
   return undefined;
 }
 
-const d1DatabaseName =
-  readEnv("TONECHAT_D1_DATABASE_NAME", "CFCHAT_D1_DATABASE_NAME") ?? LEGACY_D1_DATABASE_NAME;
-const kvNamespaceTitle =
-  readEnv("TONECHAT_KV_NAMESPACE_TITLE", "CFCHAT_KV_NAMESPACE_TITLE") ??
-  LEGACY_KV_NAMESPACE_TITLE;
-const r2BucketName =
-  readEnv("TONECHAT_R2_BUCKET_NAME", "CFCHAT_R2_BUCKET_NAME") ?? "edgechat-files";
+const d1DatabaseName = readEnv("BILINCHAT_D1_DATABASE_NAME") ?? DEFAULT_D1_DATABASE_NAME;
+const kvNamespaceTitle = readEnv("BILINCHAT_KV_NAMESPACE_TITLE") ?? DEFAULT_KV_NAMESPACE_TITLE;
+const r2BucketName = readEnv("BILINCHAT_R2_BUCKET_NAME") ?? "bilinchat-files";
 
 function setOutput(name, value) {
   const stringValue = String(value);
@@ -225,7 +221,7 @@ async function main() {
   console.log("Ensuring Cloudflare resources for production deployment...");
   console.log(`Target account: ${accountId}`);
   console.log(
-    "Using legacy Cloudflare resource names by default to avoid creating a second production stack.",
+    "Using BilinChat Cloudflare resource names by default.",
   );
 
   const d1 = await ensureD1Database();

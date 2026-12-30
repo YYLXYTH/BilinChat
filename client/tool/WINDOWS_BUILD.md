@@ -1,4 +1,4 @@
-# ToneChat Windows 原生构建指南（MSVC 路线）
+# BilinChat Windows 原生构建指南（MSVC 路线）
 
 客户端 Windows 版使用 Flutter 官方 MSVC 工具链（Visual Studio 2022）与 `flutter_webrtc` 插件，不再使用 WebView2/WebView 原生组件，也不再使用旧的 MinGW 构建脚本（`build_windows_mingw.ps1` 已弃用）。
 
@@ -82,7 +82,7 @@ flutter build windows --release
 
 ```
 client\build\windows\x64\runner\Release\
-├── tonechat_client.exe               # 主程序
+├── bilin_chat.exe               # 主程序
 ├── flutter_windows.dll               # Flutter 引擎
 ├── flutter_webrtc_plugin.dll         # WebRTC 插件动态库
 ├── libwebrtc.dll                     # flutter_webrtc 原生依赖（由插件 CMake 自动拷贝到 Release 根目录）
@@ -95,4 +95,4 @@ client\build\windows\x64\runner\Release\
     └── flutter_assets\               # 资源文件
 ```
 
-**发布时请分发整个 `Release` 文件夹**（不能只拷贝 `tonechat_client.exe`），其中 `libwebrtc.dll` 是由 `windows/CMakeLists.txt` 的 `PLUGIN_BUNDLED_LIBRARIES` 自动安装到 exe 同目录的。
+**发布时请分发整个 `Release` 文件夹**（不能只拷贝 `bilin_chat.exe`），其中 `libwebrtc.dll` 是由 `windows/CMakeLists.txt` 的 `PLUGIN_BUNDLED_LIBRARIES` 自动安装到 exe 同目录的。

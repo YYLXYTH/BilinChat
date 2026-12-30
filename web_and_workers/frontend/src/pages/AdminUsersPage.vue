@@ -7,6 +7,7 @@ import SectionHeader from '../components/admin/SectionHeader.vue';
 import UiAvatar from '../components/ui/Avatar.vue';
 import UiBadge from '../components/ui/Badge.vue';
 import UiButton from '../components/ui/Button.vue';
+import { confirmDialog, promptDialog } from '../utils/dialog.js';
 
 const loading = ref(false);
 const error = ref('');
@@ -118,7 +119,12 @@ async function changeUserType(user, event) {
   }
   if (
     !nextIsAdmin &&
-    !window.confirm(`确认将 ${user.displayName} 的管理员身份移除吗？`)
+    !(await confirmDialog({
+      title: '移除管理员身份',
+      message: `确认将 ${user.displayName} 的管理员身份移除吗？`,
+      confirmText: '移除管理员',
+      tone: 'danger'
+    }))
   ) {
     resetSelect();
     return;
@@ -141,8 +147,20 @@ async function changeUserType(user, event) {
 }
 
 async function resetPassword(user) {
-  const password = window.prompt(`为 ${user.displayName} 设置新密码（6-128 位）`);
-  if (!password) {
+  const password = await promptDialog({
+    title: '重置密码',
+    message: `为 ${user.displayName} 设置新密码，长度需为 6-128 个字符。`,
+    confirmText: '重置密码',
+    prompt: {
+      label: '新密码',
+      placeholder: '请输入 6-128 位新密码',
+      inputType: 'password',
+      minLength: 6,
+      maxLength: 128,
+      required: true
+    }
+  });
+  if (password === null) {
     return;
   }
   if (password.length < 6 || password.length > 128) {
@@ -160,7 +178,14 @@ async function resetPassword(user) {
 }
 
 async function removeUser(user) {
-  if (!window.confirm(`确认删除用户 ${user.displayName} 吗？`)) {
+  if (
+    !(await confirmDialog({
+      title: '删除用户',
+      message: `确认删除用户 ${user.displayName} 吗？此操作不可恢复。`,
+      confirmText: '删除用户',
+      tone: 'danger'
+    }))
+  ) {
     return;
   }
   error.value = '';
@@ -222,7 +247,14 @@ async function copyInvite(invite) {
 }
 
 async function revokeInvite(invite) {
-  if (!window.confirm('确认停用这个注册链接吗？')) {
+  if (
+    !(await confirmDialog({
+      title: '停用注册链接',
+      message: '确认停用这个注册链接吗？停用后其他人将无法再通过该链接注册。',
+      confirmText: '停用链接',
+      tone: 'danger'
+    }))
+  ) {
     return;
   }
 

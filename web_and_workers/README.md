@@ -1,10 +1,10 @@
-﻿<div align="center">
-  <img src="ToneChat.png" alt="ToneChat 标志" />
+<div align="center">
+  <img src="BilinChat.png" alt="BilinChat 标志" />
 </div>
 
-[GitHub 仓库](https://github.com/YYLXYTH/ToneChat) · [项目文档](https://doc.chsm666.top/) · [开源协议（GPL v3 或更高版本）](https://www.gnu.org/licenses/gpl-3.0)
+[GitHub 仓库](https://github.com/YYLXYTH/BilinChat) · [项目文档](https://doc.chsm666.top/) · [开源协议（GPL v3 或更高版本）](https://www.gnu.org/licenses/gpl-3.0)
 
-ToneChat 是一个部署在 Cloudflare 上的聊天系统，提供账号体系、公开群组、私有群组、私信、实时消息、文件上传和管理员后台，目标是在 Cloudflare 生态中以较低运维成本实现一套可直接落地的站内 IM。
+BilinChat 是一个部署在 Cloudflare 上的聊天系统，提供账号体系、公开群组、私有群组、私信、实时消息、文件上传和管理员后台，目标是在 Cloudflare 生态中以较低运维成本实现一套可直接落地的站内 IM。
 
 > 作者：YYLXYTH  
 > 本项目基于 [aozorae/Edgechat](https://github.com/aozorae/Edgechat) 改造。
@@ -175,7 +175,7 @@ npm run deploy
 ## 项目结构
 
 ```text
-tonechat/
+bilinchat/
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ api.js
@@ -208,13 +208,13 @@ tonechat/
 
 ## 贡献
 
-欢迎提交 Issue 和 Pull Request，一起完善 ToneChat。
+欢迎提交 Issue 和 Pull Request，一起完善 BilinChat。
 
 ## 贡献者
 
 感谢所有为项目提供帮助的贡献者：
 
-[![贡献者](https://contrib.rocks/image?repo=YYLXYTH/ToneChat)](https://github.com/YYLXYTH/ToneChat/graphs/contributors)
+[![贡献者](https://contrib.rocks/image?repo=YYLXYTH/BilinChat)](https://github.com/YYLXYTH/BilinChat/graphs/contributors)
 
 ## 鸣谢
 

@@ -13,6 +13,8 @@ import '../../state/app_controller.dart';
 import '../theme.dart';
 import 'message_list.dart' show messageSnippet;
 
+const String _sendModeStorageKey = 'bilinchat.composer.sendMode';
+
 /// Picked mention payload emitted when the composer submits (port of
 /// MessageComposer.vue `collectMentions`).
 class MentionSelection {
@@ -78,18 +80,16 @@ class MessageComposer extends StatefulWidget {
 }
 
 class _MessageComposerState extends State<MessageComposer> {
-  static const String _sendModeKey = 'tonechat.composer.sendMode';
-
   final OverlayPortalController _mentionPortal = OverlayPortalController();
-  final OverlayPortalController _sendPortal = OverlayPortalController();
   final LayerLink _mentionLink = LayerLink();
-  final LayerLink _sendLink = LayerLink();
+  final OverlayPortalController _sendMenuPortal = OverlayPortalController();
+  final LayerLink _sendMenuLink = LayerLink();
   final TextEditingController _mentionSearchCtrl = TextEditingController();
   late final FocusNode _focusNode;
 
-  String _sendMode = 'enter';
   bool _mentionMenuOpen = false;
   bool _sendMenuOpen = false;
+  String _sendMode = 'enter';
   bool _mentionAllPicked = false;
   final List<int> _selectedMentionIds = <int>[];
 
@@ -236,6 +236,11 @@ class _MessageComposerState extends State<MessageComposer> {
       ? 'Ctrl+Enter 发送 · Enter 换行'
       : 'Enter 发送 · Shift+Enter 换行';
 
+  bool get _isComposing {
+    final composing = widget.textCtrl.value.composing;
+    return composing.isValid && !composing.isCollapsed;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -258,9 +263,9 @@ class _MessageComposerState extends State<MessageComposer> {
       _selectedMentionIds.clear();
       _mentionSearchCtrl.clear();
       _mentionMenuOpen = false;
-      _sendMenuOpen = false;
       _mentionPortal.hide();
-      _sendPortal.hide();
+      _sendMenuOpen = false;
+      _sendMenuPortal.hide();
     }
     if (oldWidget.replyTarget == null && widget.replyTarget != null) {
       _focusNode.requestFocus();
@@ -289,31 +294,65 @@ class _MessageComposerState extends State<MessageComposer> {
     if (mounted) setState(() {});
   }
 
+  // ---------------------------------------------------------------------------
+  // Menus
+  // ---------------------------------------------------------------------------
+
   Future<void> _loadSendMode() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(_sendModeKey);
+      final saved = prefs.getString(_sendModeStorageKey);
       if (!mounted) return;
       if ((saved == 'enter' || saved == 'ctrl-enter') && saved != _sendMode) {
         setState(() => _sendMode = saved!);
       }
     } catch (_) {
-      // Ignore storage failures (Web wraps localStorage in try/catch too).
+      // 忽略本地存储读取失败，保持默认 Enter 发送。
     }
   }
 
-  Future<void> _persistSendMode(String mode) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_sendModeKey, mode);
-    } catch (_) {
-      // Ignore storage failures.
+  void _persistSendMode(String mode) {
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_sendModeStorageKey, mode);
+      } catch (_) {
+        // 忽略本地存储写入失败。
+      }
+    }());
+  }
+
+  void _chooseSendMode(String mode) {
+    if (mode != 'enter' && mode != 'ctrl-enter') return;
+    _closeSendMenu();
+    if (mode != _sendMode) {
+      setState(() => _sendMode = mode);
+    }
+    _persistSendMode(mode);
+    _focusNode.requestFocus();
+  }
+
+  void _toggleSendMenu() {
+    if (_sendMenuOpen) {
+      _closeSendMenu();
+      return;
+    }
+    if (_mentionMenuOpen) _closeMentionMenu();
+    setState(() => _sendMenuOpen = true);
+    _sendMenuPortal.show();
+  }
+
+  void _closeSendMenu() {
+    _sendMenuPortal.hide();
+    if (mounted && _sendMenuOpen) {
+      setState(() => _sendMenuOpen = false);
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Menus
-  // ---------------------------------------------------------------------------
+  void _hideSendMenu() {
+    _sendMenuPortal.hide();
+    _sendMenuOpen = false;
+  }
 
   void _toggleMentionMenu() {
     if (_mentionMenuOpen) {
@@ -334,41 +373,10 @@ class _MessageComposerState extends State<MessageComposer> {
     }
   }
 
-  void _toggleSendMenu() {
-    if (_sendMenuOpen) {
-      _closeSendMenu();
-      return;
-    }
-    _hideMentionMenu();
-    setState(() => _sendMenuOpen = true);
-    _sendPortal.show();
-  }
-
-  void _hideSendMenu() {
-    _sendPortal.hide();
-    if (_sendMenuOpen) _sendMenuOpen = false;
-  }
-
-  void _closeSendMenu() {
-    _sendPortal.hide();
-    if (mounted && _sendMenuOpen) {
-      setState(() => _sendMenuOpen = false);
-    }
-  }
-
   void _hideMentionMenu() {
     _mentionPortal.hide();
     _mentionSearchCtrl.clear();
     _mentionMenuOpen = false;
-  }
-
-  void _chooseSendMode(String mode) {
-    setState(() {
-      _sendMode = mode;
-      _sendMenuOpen = false;
-    });
-    _sendPortal.hide();
-    unawaited(_persistSendMode(mode));
   }
 
   // ---------------------------------------------------------------------------
@@ -458,50 +466,46 @@ class _MessageComposerState extends State<MessageComposer> {
     _selectedMentionIds.clear();
     _mentionSearchCtrl.clear();
     _mentionMenuOpen = false;
-    _sendMenuOpen = false;
     _mentionPortal.hide();
-    _sendPortal.hide();
+    _sendMenuOpen = false;
+    _sendMenuPortal.hide();
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape) {
-      if (_mentionMenuOpen || _sendMenuOpen) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_mentionMenuOpen) {
         _closeMentionMenu();
+        return KeyEventResult.handled;
+      }
+      if (_sendMenuOpen) {
         _closeSendMenu();
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
     }
-    if (key != LogicalKeyboardKey.enter &&
-        key != LogicalKeyboardKey.numpadEnter) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final isEnter = event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (!isEnter || _isComposing) return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    final withModifier =
+        keyboard.isControlPressed || keyboard.isMetaPressed;
+    if (_sendMode == 'ctrl-enter') {
+      if (withModifier) {
+        _submit();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
-    // Never hijack Enter while an IME composition is active (Chinese input).
-    if (widget.textCtrl.value.composing.isValid) {
-      return KeyEventResult.ignored;
-    }
-    final hk = HardwareKeyboard.instance;
-    final ctrl = hk.isControlPressed || hk.isMetaPressed;
-    final shift = hk.isShiftPressed;
-    final alt = hk.isAltPressed;
-
-    if (ctrl) {
-      if (event is KeyDownEvent) _submit();
+    if (withModifier) {
+      _submit();
       return KeyEventResult.handled;
     }
-    if (_sendMode == 'ctrl-enter') {
-      // Plain Enter inserts a newline in Ctrl+Enter mode.
+    if (keyboard.isShiftPressed || keyboard.isAltPressed) {
       return KeyEventResult.ignored;
     }
-    if (shift || alt) {
-      // Shift+Enter (or Alt+Enter) inserts a newline.
-      return KeyEventResult.ignored;
-    }
-    if (event is KeyDownEvent) _submit();
+    _submit();
     return KeyEventResult.handled;
   }
 
@@ -764,10 +768,9 @@ class _MessageComposerState extends State<MessageComposer> {
                           imageSrc,
                           width: 36,
                           height: 36,
-                          cacheWidth:
-                              (36 * MediaQuery.devicePixelRatioOf(context))
-                                  .round(),
                           fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                          gaplessPlayback: true,
                           errorBuilder: (_, __, ___) => Container(
                             color: c.accentSoft,
                             alignment: Alignment.center,
@@ -1175,10 +1178,7 @@ class _MessageComposerState extends State<MessageComposer> {
   }
 
   Widget _buildSplitSend(FlatColors c, bool canSend) {
-    final mainBg = canSend
-        ? c.accentFill
-        : c.bgInput;
-    final caretDisabled = widget.disabled;
+    final mainBg = canSend ? c.accentFill : c.bgInput;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1207,36 +1207,44 @@ class _MessageComposerState extends State<MessageComposer> {
           ),
         ),
         CompositedTransformTarget(
-          link: _sendLink,
+          link: _sendMenuLink,
           child: OverlayPortal(
-            controller: _sendPortal,
-            overlayChildBuilder: (overlayContext) => _buildSendMenuOverlay(c),
-            child: _Pressable(
-              onTap: caretDisabled ? null : _toggleSendMenu,
-              builder: (context, hover, down) => Container(
-                width: 28,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: caretDisabled
-                      ? c.bgInput
-                      : (hover ? c.accentFillHover : c.accentFill),
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(8),
-                  ),
-                  border: Border(
-                    left: BorderSide(
-                      color: caretDisabled
-                          ? c.border
-                          : Colors.white.withValues(alpha: 0.24),
+            controller: _sendMenuPortal,
+            overlayChildBuilder: (overlayContext) =>
+                _buildSendModeOverlay(FlatColors.of(overlayContext)),
+            child: Tooltip(
+              message: '发送快捷键设置',
+              child: _Pressable(
+                onTap: widget.disabled ? null : _toggleSendMenu,
+                enabled: !widget.disabled,
+                builder: (context, hover, down) {
+                  final lit = _sendMenuOpen || (hover && !widget.disabled);
+                  return Container(
+                    width: 28,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: lit
+                          ? (canSend ? c.accentFillHover : c.bgHover)
+                          : mainBg,
+                      borderRadius: const BorderRadius.horizontal(
+                        right: Radius.circular(8),
+                      ),
+                      border: Border(
+                        left: BorderSide(
+                          color: canSend
+                              ? Colors.white.withValues(alpha: 0.25)
+                              : c.border,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 15,
-                  color: caretDisabled ? c.textMuted : Colors.white,
-                ),
+                    child: Icon(
+                      Icons.arrow_drop_down_rounded,
+                      size: 18,
+                      color: canSend ? Colors.white : c.textSecondary,
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -1248,6 +1256,132 @@ class _MessageComposerState extends State<MessageComposer> {
   // ---------------------------------------------------------------------------
   // Overlays
   // ---------------------------------------------------------------------------
+
+  Widget _buildSendModeOverlay(FlatColors c) {
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _closeSendMenu,
+            ),
+          ),
+          CompositedTransformFollower(
+            link: _sendMenuLink,
+            showWhenUnlinked: false,
+            targetAnchor: Alignment.topRight,
+            followerAnchor: Alignment.bottomRight,
+            offset: const Offset(0, -8),
+            child: Focus(
+              autofocus: true,
+              onKeyEvent: (node, event) {
+                if (event is KeyDownEvent &&
+                    event.logicalKey == LogicalKeyboardKey.escape) {
+                  _closeSendMenu();
+                  _focusNode.requestFocus();
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: _buildSendModePanel(c),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSendModePanel(FlatColors c) {
+    return Container(
+      width: 224,
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: c.bgElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
+        boxShadow: [
+          BoxShadow(
+            color: c.shadowFloat,
+            blurRadius: 28,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSendModeOption(
+            c,
+            key: const ValueKey<String>('composer-send-mode-enter'),
+            mode: 'enter',
+            label: '按 Enter 键发送',
+            shortcut: 'Enter',
+          ),
+          const SizedBox(height: 2),
+          _buildSendModeOption(
+            c,
+            key: const ValueKey<String>('composer-send-mode-ctrl-enter'),
+            mode: 'ctrl-enter',
+            label: '按 Ctrl+Enter 键发送',
+            shortcut: 'Ctrl+Enter',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSendModeOption(
+    FlatColors c, {
+    required Key key,
+    required String mode,
+    required String label,
+    required String shortcut,
+  }) {
+    final active = _sendMode == mode;
+    return _Pressable(
+      key: key,
+      onTap: () => _chooseSendMode(mode),
+      builder: (context, hover, down) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? c.accentSoft
+              : (hover ? c.bgHover : Colors.transparent),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  height: 1.3,
+                  color: active ? c.accent : c.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              shortcut,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+                color: active ? c.accent : c.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildMentionOverlay(FlatColors c) {
     return Material(
@@ -1380,63 +1514,6 @@ class _MessageComposerState extends State<MessageComposer> {
     );
   }
 
-  Widget _buildSendMenuOverlay(FlatColors c) {
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: _closeSendMenu,
-            ),
-          ),
-          CompositedTransformFollower(
-            link: _sendLink,
-            showWhenUnlinked: false,
-            targetAnchor: Alignment.topRight,
-            followerAnchor: Alignment.bottomRight,
-            offset: const Offset(0, -8),
-            child: Container(
-              width: 228,
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                color: c.bgElevated,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: c.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: c.shadowFloat,
-                    blurRadius: 28,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SendModeOption(
-                    label: '按 Enter 键发送',
-                    shortcut: 'Enter',
-                    active: _sendMode == 'enter',
-                    onTap: () => _chooseSendMode('enter'),
-                  ),
-                  const SizedBox(height: 2),
-                  _SendModeOption(
-                    label: '按 Ctrl+Enter 键发送',
-                    shortcut: 'Ctrl+Enter',
-                    active: _sendMode == 'ctrl-enter',
-                    onTap: () => _chooseSendMode('ctrl-enter'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1445,6 +1522,7 @@ class _MessageComposerState extends State<MessageComposer> {
 
 class _Pressable extends StatefulWidget {
   const _Pressable({
+    super.key,
     required this.onTap,
     required this.builder,
     this.enabled = true,
@@ -1747,49 +1825,3 @@ class _MediaSheetAction extends StatelessWidget {
   }
 }
 
-class _SendModeOption extends StatelessWidget {
-  const _SendModeOption({
-    required this.label,
-    required this.shortcut,
-    required this.active,
-    required this.onTap,
-  });
-
-  final String label;
-  final String shortcut;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = FlatColors.of(context);
-    return _Pressable(
-      onTap: onTap,
-      builder: (context, hover, down) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? c.accentSoft : (hover ? c.bgHover : Colors.transparent),
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: active ? c.accent : c.textPrimary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              shortcut,
-              style: TextStyle(fontSize: 11.5, color: c.textMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

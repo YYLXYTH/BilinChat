@@ -54,25 +54,73 @@ void _toast(BuildContext context, String message) {
 Future<bool> _confirm(
   BuildContext context,
   String title,
-  String content,
-) async {
+  String content, {
+  String confirmLabel = '确定',
+  bool danger = false,
+  String? requireText,
+}) async {
+  final input = requireText == null ? null : TextEditingController();
+  final target = requireText?.trim() ?? '';
+  var canConfirm = target.isEmpty;
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(content),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('取消'),
+    builder: (ctx) {
+      final c = FlatColors.of(ctx);
+      return StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(content),
+              if (input != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  '此操作不可恢复。请输入“$target”以确认：',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 13,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: input,
+                  autofocus: true,
+                  style: TextStyle(fontSize: 14, color: c.textPrimary),
+                  onChanged: (value) =>
+                      setLocal(() => canConfirm = value.trim() == target),
+                  onSubmitted: (_) {
+                    if (canConfirm) Navigator.pop(ctx, true);
+                  },
+                  decoration: _dec(c, target),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: danger
+                  ? FilledButton.styleFrom(
+                      backgroundColor: c.dangerFill,
+                      foregroundColor: Colors.white,
+                    )
+                  : null,
+              onPressed: canConfirm ? () => Navigator.pop(ctx, true) : null,
+              child: Text(confirmLabel),
+            ),
+          ],
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('确定'),
-        ),
-      ],
-    ),
+      );
+    },
   );
+  input?.dispose();
   return ok == true;
 }
 
@@ -502,7 +550,7 @@ class _AdminPageState extends State<AdminPage> {
 
   String _siteName() {
     final raw = widget.controller.site.siteName.trim();
-    return raw.isEmpty ? 'ToneChat' : raw;
+    return raw.isEmpty ? 'BilinChat' : raw;
   }
 
   Widget _sideItem(BuildContext context, int index) {
@@ -1057,7 +1105,7 @@ class _OverviewTabState extends State<_OverviewTab> {
           _MetricData('用户数', '${users.length}', 0),
           _MetricData('群组数', '${channels.length}', 1),
           _MetricData('私信数', '${dms.length}', 2),
-          _MetricData('站点名称', siteName.isEmpty ? 'ToneChat' : siteName, 3),
+          _MetricData('站点名称', siteName.isEmpty ? 'BilinChat' : siteName, 3),
         ]),
         _panel(
           context,
@@ -1208,7 +1256,13 @@ class _UsersTabState extends State<_UsersTab> {
     final disabled = user['isDisabled'] == true;
     final name = '${user['displayName'] ?? user['username'] ?? ''}'.trim();
     if (!disabled) {
-      final ok = await _confirm(context, '禁用用户', '确定禁用用户 $name 吗？禁用后该用户将无法登录。');
+      final ok = await _confirm(
+        context,
+        '禁用用户',
+        '确定禁用用户 $name 吗？禁用后该用户将无法登录。',
+        confirmLabel: '确认禁用用户',
+        danger: true,
+      );
       if (!ok) return;
     }
     setState(() {
@@ -1248,7 +1302,13 @@ class _UsersTabState extends State<_UsersTab> {
     if (id == 0 || id == selfId || _typeBusyId != 0 || _busyId != 0) return;
     final name = '${user['displayName'] ?? user['username'] ?? ''}'.trim();
     if (currentlyAdmin) {
-      final ok = await _confirm(context, '移除管理员', '确认将 $name 的管理员身份移除吗？');
+      final ok = await _confirm(
+        context,
+        '移除管理员',
+        '确认将 $name 的管理员身份移除吗？',
+        confirmLabel: '确认移除管理员',
+        danger: true,
+      );
       if (!ok) return;
     }
     setState(() {
@@ -1294,6 +1354,7 @@ class _UsersTabState extends State<_UsersTab> {
           }
 
           return AlertDialog(
+            scrollable: true,
             title: const Text('重置密码'),
             content: SizedBox(
               width: 340,
@@ -1365,7 +1426,14 @@ class _UsersTabState extends State<_UsersTab> {
     final id = _asInt(user['id']);
     if (id == 0 || id == (widget.controller.session?.userId ?? 0)) return;
     final name = '${user['displayName'] ?? user['username'] ?? ''}'.trim();
-    final ok = await _confirm(context, '删除用户', '确认删除用户 $name 吗？此操作不可恢复。');
+    final ok = await _confirm(
+      context,
+      '删除用户',
+      '确认删除用户 $name 吗？此操作不可恢复，该用户的账号与登录状态将被移除。',
+      confirmLabel: '确认删除用户',
+      danger: true,
+      requireText: name.isEmpty ? '删除' : name,
+    );
     if (!ok || !mounted) return;
     setState(() {
       _busyId = id;
@@ -1780,7 +1848,13 @@ class _InvitesTabState extends State<_InvitesTab> {
   Future<void> _revoke(Map<String, dynamic> item) async {
     final id = _asInt(item['id']);
     if (id == 0) return;
-    final ok = await _confirm(context, '停用邀请链接', '确认停用这个注册链接吗？停用后该链接将无法再用于注册。');
+    final ok = await _confirm(
+      context,
+      '停用邀请链接',
+      '确认停用这个注册链接吗？停用后该链接将无法再用于注册。',
+      confirmLabel: '确认停用链接',
+      danger: true,
+    );
     if (!ok || !mounted) return;
     setState(() {
       _info = '';
@@ -2109,7 +2183,10 @@ class _RoomsTabState extends State<_RoomsTab> {
     final ok = await _confirm(
       context,
       '删除$label',
-      '确定删除$label「$name」吗？此操作不可恢复。',
+      '确定删除$label「$name」吗？此操作不可恢复，相关会话与消息可能无法再访问。',
+      confirmLabel: '确认删除$label',
+      danger: true,
+      requireText: name.isEmpty ? '删除' : name,
     );
     if (!ok || !mounted) return;
     final key = '${dm ? 'dm' : 'channel'}:$id';
@@ -2387,7 +2464,13 @@ class _RoomMessagesDialogState extends State<_RoomMessagesDialog> {
   Future<void> _deleteMessage(Map<String, dynamic> message) async {
     final id = _asInt(message['id']);
     if (id == 0 || _deletingId != 0) return;
-    final ok = await _confirm(context, '删除消息', '确定删除这条消息吗？此操作不可恢复。');
+    final ok = await _confirm(
+      context,
+      '删除消息',
+      '确定删除这条消息吗？此操作不可恢复。',
+      confirmLabel: '确认删除消息',
+      danger: true,
+    );
     if (!ok || !mounted) return;
     setState(() => _deletingId = id);
     try {
@@ -2410,6 +2493,7 @@ class _RoomMessagesDialogState extends State<_RoomMessagesDialog> {
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
     return AlertDialog(
+      scrollable: true,
       titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
       actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
@@ -2647,7 +2731,13 @@ class _MessagesTabState extends State<_MessagesTab> {
   Future<void> _deleteMessage(Map<String, dynamic> message) async {
     final id = _asInt(message['id']);
     if (id == 0 || _deletingId != 0) return;
-    final ok = await _confirm(context, '删除消息', '确定删除这条消息吗？此操作不可恢复。');
+    final ok = await _confirm(
+      context,
+      '删除消息',
+      '确定删除这条消息吗？此操作不可恢复。',
+      confirmLabel: '确认删除消息',
+      danger: true,
+    );
     if (!ok || !mounted) return;
     setState(() {
       _deletingId = id;
@@ -2690,8 +2780,8 @@ class _MessagesTabState extends State<_MessagesTab> {
     final kindField = _fieldBlock(
       context,
       '类型',
-      SizedBox(
-        height: 40,
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
         child: DropdownButtonFormField<String>(
           initialValue: _kind,
           isExpanded: true,
@@ -3183,6 +3273,8 @@ class _SiteSettingsTabState extends State<_SiteSettingsTab> {
     final iconRaw = _icon.text.trim();
     final resolved = shellSiteIconUrl(widget.controller, iconRaw);
     final name = _name.text.trim();
+    final rawSiteName = widget.controller.site.siteName.trim();
+    final fallbackName = rawSiteName.isEmpty ? 'BilinChat' : rawSiteName;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -3204,7 +3296,7 @@ class _SiteSettingsTabState extends State<_SiteSettingsTab> {
             alignment: Alignment.center,
             child: ShellBrandMark(
               iconUrl: resolved,
-              fallbackName: name.isEmpty ? 'ToneChat' : name,
+              fallbackName: name.isEmpty ? fallbackName : name,
               size: 44,
               radius: 12,
             ),
@@ -3215,7 +3307,7 @@ class _SiteSettingsTabState extends State<_SiteSettingsTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  name.isEmpty ? 'ToneChat' : name,
+                  name.isEmpty ? fallbackName : name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -3255,7 +3347,7 @@ class _SiteSettingsTabState extends State<_SiteSettingsTab> {
             _tf(
               context,
               _name,
-              '例如：ToneChat',
+              '例如：BilinChat',
               enabled: !busy,
               onChanged: (_) => setState(() {}),
             ),

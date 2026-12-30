@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/models.dart';
 import '../platform/platform_bridge.dart';
@@ -11,6 +13,7 @@ import 'chat/call_widgets.dart';
 import 'chat/chat_room_view.dart';
 import 'chat/conversation_sidebar.dart';
 import 'chat/group_editor_modal.dart';
+import 'chat/message_list.dart';
 import 'chat/room_side_panel.dart';
 import 'chat/shell_widgets.dart';
 import 'settings_page.dart';
@@ -35,10 +38,43 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   String? _lastActiveKey;
   bool _sidePanelOpen = false;
   String _sideView = 'overview';
+  final Map<String, GlobalKey<RoomSidePanelState>> _panelKeys =
+      <String, GlobalKey<RoomSidePanelState>>{};
+
+  GlobalKey<RoomSidePanelState> _panelKeyFor(Room room) =>
+      _panelKeys.putIfAbsent(
+        room.roomKey,
+        () => GlobalKey<RoomSidePanelState>(
+          debugLabel: 'side-panel-${room.roomKey}',
+        ),
+      );
+
+  bool get _selectionActive {
+    final room = controller.activeRoom;
+    return room != null && MessageSelectionRegistry.hasSelection(room.roomKey);
+  }
+
+  void _onSelectionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  KeyEventResult _handleShellKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape && _selectionActive) {
+      final room = controller.activeRoom;
+      if (room != null &&
+          MessageSelectionRegistry.exitSelection(room.roomKey)) {
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
 
   String get _siteName => controller.site.siteName.isNotEmpty
       ? controller.site.siteName
-      : 'ToneChat';
+      : 'BilinChat';
 
   @override
   void initState() {
@@ -48,6 +84,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     _sideView = controller.activeRoom?.kind == 'dm' ? 'settings' : 'overview';
     _lastUnread = controller.totalUnread;
     controller.addListener(_onControllerChanged);
+    MessageSelectionRegistry.changes.addListener(_onSelectionChanged);
     shellPostFrame(() {
       _maybeAutoSelect();
       unawaited(
@@ -63,6 +100,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     controller.removeListener(_onControllerChanged);
+    MessageSelectionRegistry.changes.removeListener(_onSelectionChanged);
     super.dispose();
   }
 
@@ -166,11 +204,11 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     controller.beginOverlayRoute();
     Navigator.of(context)
         .push(
-      MaterialPageRoute(
-        builder: (_) =>
-            SettingsPage(controller: controller, onOpenAdmin: _openAdmin),
-      ),
-    )
+          MaterialPageRoute(
+            builder: (_) =>
+                SettingsPage(controller: controller, onOpenAdmin: _openAdmin),
+          ),
+        )
         .whenComplete(controller.endOverlayRoute);
   }
 
@@ -178,8 +216,8 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     controller.beginOverlayRoute();
     Navigator.of(context)
         .push(
-      MaterialPageRoute(builder: (_) => AdminPage(controller: controller)),
-    )
+          MaterialPageRoute(builder: (_) => AdminPage(controller: controller)),
+        )
         .whenComplete(controller.endOverlayRoute);
   }
 
@@ -248,7 +286,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
 
   Widget _buildPanel(BuildContext context, Room room) {
     return RoomSidePanel(
-      key: ValueKey<String>('side-panel-${room.roomKey}'),
+      key: _panelKeyFor(room),
       controller: controller,
       room: room,
       members: controller.activeMembers,
@@ -304,8 +342,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
     final showDockedPanel = docked && room != null && _sidePanelOpen;
 
     final Widget chat = AnimatedSwitcher(
-      duration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, animation) {
@@ -333,8 +372,9 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       return ColoredBox(color: c.bgApp, child: chat);
     }
 
-    final panelDuration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+    final panelDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
     return ColoredBox(
       color: c.bgApp,
       child: Row(
@@ -368,9 +408,7 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
                   },
                   child: showDockedPanel
                       ? KeyedSubtree(
-                          key: ValueKey<String>(
-                            'docked-panel-${room.roomKey}',
-                          ),
+                          key: ValueKey<String>('docked-panel-${room.roomKey}'),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               border: Border(
@@ -434,19 +472,34 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
       listenable: controller,
       builder: (context, _) {
         final room = controller.activeRoom;
-        final panelOverlayOpen =
-            _sidePanelOpen && room != null && screenWidth < 1280;
-        final callOverlayOpen = room != null &&
+        final selectionActive =
+            room != null && MessageSelectionRegistry.hasSelection(room.roomKey);
+        final sidePanelKey = room == null ? null : _panelKeys[room.roomKey];
+        final sidePanelCanGoBack =
+            _sidePanelOpen && (sidePanelKey?.currentState?.canGoBack ?? false);
+        final sidePanelOpen = _sidePanelOpen && room != null;
+        final callOverlayOpen =
+            room != null &&
             controller.inCallOverlay &&
             controller.currentCall != null;
         final compactRoomOpen = screenWidth < 768 && room != null;
         final canLeavePage =
-            panelOverlayOpen || callOverlayOpen || compactRoomOpen;
+            selectionActive ||
+            sidePanelCanGoBack ||
+            sidePanelOpen ||
+            callOverlayOpen ||
+            compactRoomOpen;
         return PopScope(
           canPop: !canLeavePage,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
-            if (panelOverlayOpen) {
+            if (selectionActive) {
+              MessageSelectionRegistry.exitSelection(room.roomKey);
+            } else if (sidePanelOpen) {
+              final panelState = sidePanelKey?.currentState;
+              if (panelState != null && panelState.goBack()) {
+                return;
+              }
               _closeSidePanel();
             } else if (callOverlayOpen) {
               controller.minimizeCallOverlay();
@@ -454,146 +507,160 @@ class _ChatShellState extends State<ChatShell> with WidgetsBindingObserver {
               controller.closeActiveRoom();
             }
           },
-          child: Scaffold(
-          backgroundColor: c.bgApp,
-          body: Column(
-            children: [
-              Expanded(
-                child: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final room = controller.activeRoom;
-                final isAdmin = controller.session?.isAdmin == true;
-                final showRail = width >= 1100;
-                // Wide: rail (208) + sidebar + chat. Medium: sidebar + chat.
-                final sidebarWidth = showRail ? 268.0 : 256.0;
-                final docked = width >= 1280;
-                final overlayOpen =
-                    _sidePanelOpen && room != null && !docked;
-                final overlayDuration = reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220);
-                final overlay = AnimatedSwitcher(
-                  duration: overlayDuration,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    if (reduceMotion) return child;
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0.06, 0),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: overlayOpen
-                      ? KeyedSubtree(
-                          key: ValueKey<String>(
-                            'panel-overlay-${room.roomKey}',
-                          ),
-                          child: _buildPanelOverlay(context, c, room),
-                        )
-                      : const SizedBox.shrink(
-                          key: ValueKey<String>('panel-overlay-closed'),
-                        ),
-                );
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: _handleShellKey,
+            child: Scaffold(
+              backgroundColor: c.bgApp,
+              body: Column(
+                children: [
+                  Expanded(
+                    child: SafeArea(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final width = constraints.maxWidth;
+                          final room = controller.activeRoom;
+                          final isAdmin = controller.session?.isAdmin == true;
+                          final isDesktop =
+                              Platform.isWindows || Platform.isLinux;
+                          // Desktop drops the left rail entirely; the sidebar becomes the
+                          // leftmost column. Android keeps the rail on very wide layouts.
+                          final showRail = !isDesktop && width >= 1100;
+                          final sidebarWidth = (isDesktop || showRail)
+                              ? 268.0
+                              : 256.0;
+                          final docked = width >= 1280;
+                          final overlayOpen =
+                              _sidePanelOpen && room != null && !docked;
+                          final overlayDuration = reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220);
+                          final overlay = AnimatedSwitcher(
+                            duration: overlayDuration,
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) {
+                              if (reduceMotion) return child;
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0.06, 0),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: overlayOpen
+                                ? KeyedSubtree(
+                                    key: ValueKey<String>(
+                                      'panel-overlay-${room.roomKey}',
+                                    ),
+                                    child: _buildPanelOverlay(context, c, room),
+                                  )
+                                : const SizedBox.shrink(
+                                    key: ValueKey<String>(
+                                      'panel-overlay-closed',
+                                    ),
+                                  ),
+                          );
 
-                if (width < 768) {
-                  if (room == null) {
-                    return _buildSidebar(context, true);
-                  }
-                  return Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: c.bgApp,
-                          child: _buildChatRoom(context, room, true),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          ignoring: !overlayOpen,
-                          child: overlay,
-                        ),
-                      ),
-                    ],
-                  );
-                }
+                          if (width < 768) {
+                            if (room == null) {
+                              return _buildSidebar(context, true);
+                            }
+                            return Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: ColoredBox(
+                                    color: c.bgApp,
+                                    child: _buildChatRoom(context, room, true),
+                                  ),
+                                ),
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    ignoring: !overlayOpen,
+                                    child: overlay,
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
 
-                final Widget sidebar = SizedBox(
-                  width: sidebarWidth,
-                  // Without the rail (< 1100), the sidebar header exposes the
-                  // overflow menu so settings / admin / logout stay reachable.
-                  child: _buildSidebar(context, !showRail),
-                );
+                          final Widget sidebar = SizedBox(
+                            width: sidebarWidth,
+                            // Without the rail, the sidebar header exposes account and
+                            // theme controls (desktop shows both; Android keeps overflow).
+                            child: _buildSidebar(context, !showRail),
+                          );
 
-                return Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Row(
-                        children: [
-                          if (showRail) ...[
-                            AppRail(
-                              controller: controller,
-                              onOpenSettings: _openSettings,
-                              onOpenAdmin: _openAdmin,
-                              onLogout: _confirmLogout,
-                              siteName: controller.site.siteName,
-                              siteIconUrl: controller.site.siteIconUrl,
-                              isAdmin: isAdmin,
-                              unreadTotal: controller.totalUnread,
-                            ),
-                            VerticalDivider(
-                              width: 1,
-                              thickness: 1,
-                              color: c.borderSubtle,
-                            ),
-                          ],
-                          sidebar,
-                          VerticalDivider(
-                            width: 1,
-                            thickness: 1,
-                            color: c.borderSubtle,
-                          ),
-                          Expanded(
-                            child: _buildMainChatArea(
-                              context,
-                              c,
-                              room,
-                              width,
-                            ),
-                          ),
-                        ],
+                          return Stack(
+                            children: [
+                              Positioned.fill(
+                                child: Row(
+                                  children: [
+                                    if (showRail) ...[
+                                      AppRail(
+                                        controller: controller,
+                                        onOpenSettings: _openSettings,
+                                        onOpenAdmin: _openAdmin,
+                                        onLogout: _confirmLogout,
+                                        siteName: controller.site.siteName,
+                                        siteIconUrl:
+                                            controller.site.siteIconUrl,
+                                        isAdmin: isAdmin,
+                                        unreadTotal: controller.totalUnread,
+                                      ),
+                                      VerticalDivider(
+                                        width: 1,
+                                        thickness: 1,
+                                        color: c.borderSubtle,
+                                      ),
+                                    ],
+                                    sidebar,
+                                    VerticalDivider(
+                                      width: 1,
+                                      thickness: 1,
+                                      color: c.borderSubtle,
+                                    ),
+                                    Expanded(
+                                      child: _buildMainChatArea(
+                                        context,
+                                        c,
+                                        room,
+                                        width,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (room != null)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    ignoring: !overlayOpen,
+                                    child: overlay,
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
                     ),
-                    if (room != null)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          ignoring: !overlayOpen,
-                          child: overlay,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-                ),
+                  ),
+                  if (controller.currentCall != null &&
+                      !controller.inCallOverlay)
+                    CallBannerCard(
+                      controller: controller,
+                      call: controller.currentCall!,
+                      compact: true,
+                      reduceMotion: reduceMotion,
+                    ),
+                ],
               ),
-              if (controller.currentCall != null && !controller.inCallOverlay)
-                CallBannerCard(
-                  controller: controller,
-                  call: controller.currentCall!,
-                  compact: true,
-                  reduceMotion: reduceMotion,
-                ),
-            ],
+            ),
           ),
-        ),
         );
       },
     );
@@ -611,7 +678,7 @@ class _EmptyChatState extends StatelessWidget {
     final c = FlatColors.of(context);
     final siteName = controller.site.siteName.isNotEmpty
         ? controller.site.siteName
-        : 'ToneChat';
+        : 'BilinChat';
     final iconUrl = shellSiteIconUrl(controller, controller.site.siteIconUrl);
     return ColoredBox(
       color: c.bgApp,

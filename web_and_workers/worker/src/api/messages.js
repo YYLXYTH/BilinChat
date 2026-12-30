@@ -16,12 +16,12 @@ import {
   sanitizeLimit
 } from '../utils.js';
 
-const INTERNAL_AUTH_HEADER = 'x-cfchat-internal-auth';
-const VERIFIED_USER_ID_HEADER = 'x-cfchat-verified-user-id';
-const VERIFIED_IS_ADMIN_HEADER = 'x-cfchat-verified-is-admin';
-const VERIFIED_AT_HEADER = 'x-cfchat-verified-at';
-const VERIFIED_TOKEN_HASH_HEADER = 'x-cfchat-verified-token-hash';
-const VERIFIED_SESSION_VERSION_HEADER = 'x-cfchat-verified-session-version';
+const INTERNAL_AUTH_HEADER = 'x-bilinchat-internal-auth';
+const VERIFIED_USER_ID_HEADER = 'x-bilinchat-verified-user-id';
+const VERIFIED_IS_ADMIN_HEADER = 'x-bilinchat-verified-is-admin';
+const VERIFIED_AT_HEADER = 'x-bilinchat-verified-at';
+const VERIFIED_TOKEN_HASH_HEADER = 'x-bilinchat-verified-token-hash';
+const VERIFIED_SESSION_VERSION_HEADER = 'x-bilinchat-verified-session-version';
 
 export function registerMessageRoutes(app) {
   app.get('/api/messages', async (c) => {

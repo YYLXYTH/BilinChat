@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue';
 import { playMessageSound } from './composables/useNotificationSound.js';
 
-const SETTINGS_KEY = 'tonechat.notify.settings';
-const MUTED_KEY = 'tonechat.notify.muted';
-const PROMPT_SESSION_KEY = 'tonechat.notify.promptSession';
+const SETTINGS_KEY = 'bilinchat.notify.settings';
+const MUTED_KEY = 'bilinchat.notify.muted';
+const PROMPT_SESSION_KEY = 'bilinchat.notify.promptSession';
 const MAX_IN_PAGE_CARDS = 3;
 const CARD_TTL_MS = 5000;
 const NOTIFICATION_ICON = '/icon.png';
@@ -224,7 +224,7 @@ function pushInPageCard({ title, body, roomKey, onClick }) {
 	const id = ++cardSeq;
 	const card = {
 		id,
-		title: title || 'ToneChat',
+		title: title || 'BilinChat',
 		body: body || '你有一条新消息',
 		roomKey: roomKey || '',
 		createdAt: Date.now()
@@ -351,7 +351,7 @@ function notify({ messageId, roomKey, title, body, tag, onClick }) {
 
 	if (browserPermission === 'granted') {
 		try {
-			const notification = new Notification(title || 'ToneChat', {
+			const notification = new Notification(title || 'BilinChat', {
 				body: body || '你有一条新消息',
 				tag: tag || `room:${roomKey}`,
 				icon: NOTIFICATION_ICON,

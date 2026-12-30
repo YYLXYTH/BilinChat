@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Schema-aware D1 migration runner for ToneChat.
+ * Schema-aware D1 migration runner for BilinChat.
  *
  * Usage:
  *   node scripts/migrate-d1.mjs --local
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(scriptDir, '..');
-const dbName = process.env.TONECHAT_D1_DATABASE_NAME || 'cfchat-db';
+const dbName = process.env.BILINCHAT_D1_DATABASE_NAME || 'bilinchat-db';
 const args = process.argv.slice(2);
 const isRemote = args.includes('--remote');
 const targetFlag = isRemote ? '--remote' : '--local';

@@ -231,8 +231,8 @@ class _LoginPageState extends State<LoginPage> {
     ValueChanged<String>? onSubmitted,
     Iterable<String>? autofillHints,
   }) {
-    return SizedBox(
-      height: 42,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 42),
       child: TextField(
         controller: controller,
         enabled: enabled,
@@ -269,7 +269,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget _brand(FlatColors flat, int tab) {
     final c = widget.controller;
     final siteName = c.site.siteName.trim().isEmpty
-        ? 'ToneChat'
+        ? 'BilinChat'
         : c.site.siteName.trim();
     // Empty values and SVG icons fall back to the bundled brand logo, so always
     // render through ShellBrandMark.
@@ -480,7 +480,9 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Widget _footer(FlatColors flat) {
+  Widget _footer(FlatColors flat, AppController c) {
+    final rawSiteName = c.site.siteName.trim();
+    final siteName = rawSiteName.isEmpty ? 'BilinChat' : rawSiteName;
     return Container(
       margin: const EdgeInsets.only(top: 20),
       padding: const EdgeInsets.only(top: 14),
@@ -489,7 +491,7 @@ class _LoginPageState extends State<LoginPage> {
       ),
       alignment: Alignment.center,
       child: Text(
-        'ToneChat · 团队沟通',
+        '$siteName · 团队沟通',
         style: TextStyle(fontSize: 12, color: flat.textMuted, height: 1.4),
       ),
     );
@@ -880,7 +882,7 @@ class _LoginPageState extends State<LoginPage> {
                               ..._publicFields(flat, c, error)
                             else
                               ..._inviteFields(flat, c, error),
-                            _footer(flat),
+                            _footer(flat, c),
                           ],
                         ),
                       );

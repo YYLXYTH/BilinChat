@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -40,10 +39,10 @@ class RoomSidePanel extends StatefulWidget {
   final ValueChanged<String>? onToast;
 
   @override
-  State<RoomSidePanel> createState() => _RoomSidePanelState();
+  State<RoomSidePanel> createState() => RoomSidePanelState();
 }
 
-class _RoomSidePanelState extends State<RoomSidePanel> {
+class RoomSidePanelState extends State<RoomSidePanel> {
   String _viewRaw = 'overview';
   String _lastParentView = 'overview';
 
@@ -63,7 +62,9 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
 
   // Files.
   final TextEditingController _fileSearchCtrl = TextEditingController();
-  final ShellDebouncer _fileDebounce = ShellDebouncer(const Duration(milliseconds: 260));
+  final ShellDebouncer _fileDebounce = ShellDebouncer(
+    const Duration(milliseconds: 260),
+  );
   String _fileKind = 'all';
   List<RoomFile> _files = <RoomFile>[];
   bool _filesLoading = false;
@@ -315,6 +316,18 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
     _onEnterView(view);
   }
 
+  /// Whether the panel is currently on a child view that can return to its
+  /// base view before closing the panel.
+  bool get canGoBack => _showBack;
+
+  /// Returns to the parent view (usually overview). Returns false when already
+  /// at the panel's root view.
+  bool goBack() {
+    if (!_showBack) return false;
+    _back();
+    return true;
+  }
+
   void _back() {
     if (_view == 'settings') {
       if (_isDm) {
@@ -481,8 +494,8 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
     final link = base.isEmpty
         ? room.roomKey
         : (room.kind == 'dm'
-            ? base
-            : '$base/#/chat?room=${Uri.encodeComponent(room.roomKey)}');
+              ? base
+              : '$base/#/chat?room=${Uri.encodeComponent(room.roomKey)}');
     try {
       await Clipboard.setData(ClipboardData(text: link));
       if (mounted) _toast('群聊链接已复制');
@@ -547,11 +560,7 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
     if (nickname == oldNickname && title == oldTitle) return;
     await _run(
       'membership',
-      () => controller.saveMyMembership(
-        room,
-        nickname: nickname,
-        title: title,
-      ),
+      () => controller.saveMyMembership(room, nickname: nickname, title: title),
       success: '本群信息已更新',
       fallback: '保存本群信息失败',
     );
@@ -639,7 +648,9 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
     }
     final name = target == null
         ? '该成员'
-        : (target.displayName.isNotEmpty ? target.displayName : target.username);
+        : (target.displayName.isNotEmpty
+              ? target.displayName
+              : target.username);
     final ok = await shellConfirm(
       context,
       title: '转让群主',
@@ -772,8 +783,8 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
           if (_showBack)
             ShellIconAction(
               icon: Icons.arrow_back_ios_new_rounded,
-              iconSize: 15,
-              size: 30,
+              iconSize: 17,
+              size: 44,
               tooltip: '返回',
               onTap: _back,
             )
@@ -794,8 +805,8 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
           ),
           ShellIconAction(
             icon: Icons.close,
-            iconSize: 18,
-            size: 30,
+            iconSize: 19,
+            size: 44,
             tooltip: '关闭',
             onTap: widget.onClose,
           ),
@@ -914,10 +925,7 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
           ],
         ),
         const SizedBox(height: 16),
-        _SectionTitle(
-          title: '群聊成员',
-          trailing: '${members.length}',
-        ),
+        _SectionTitle(title: '群聊成员', trailing: '${members.length}'),
         if (widget.membersLoading && members.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 18),
@@ -943,10 +951,7 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
           trailing: _announcementTrailing(),
           onTrailingTap: () => _go('announcement'),
         ),
-        _AnnouncementPreview(
-          room: room,
-          onTap: () => _go('announcement'),
-        ),
+        _AnnouncementPreview(room: room, onTap: () => _go('announcement')),
         const SizedBox(height: 16),
         _MenuRow(
           icon: Icons.home_outlined,
@@ -1083,21 +1088,21 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
   Widget _memberBadges(UserInfo m, FlatColors c) {
     final items = <Widget>[];
     Widget chip(String text, Color fg, Color bg) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(5),
-          ),
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: fg,
-              height: 1.3,
-            ),
-          ),
-        );
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: fg,
+          height: 1.3,
+        ),
+      ),
+    );
     if (m.role == 'owner') {
       items.add(chip('群主', c.accent, c.accentSoft));
       items.add(const SizedBox(width: 4));
@@ -1113,7 +1118,12 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
       items.add(chip(m.title.trim(), c.accent, c.accentSoft));
     }
     if (items.isEmpty) return const SizedBox.shrink();
-    return Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: items);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: items,
+    );
   }
 
   Widget _buildMembers(BuildContext context, FlatColors c) {
@@ -1165,25 +1175,25 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                   ),
                 )
               : members.isEmpty
-                  ? _EmptyBlock(
-                      icon: Icons.group_outlined,
-                      title: '暂无群成员信息',
-                      subtitle: '下拉或重试以刷新成员列表。',
-                      actionLabel: '刷新',
-                      onAction: () => _ensureMembers(force: true),
-                    )
-                  : filtered.isEmpty
-                      ? const _EmptyBlock(
-                          icon: Icons.search_off_rounded,
-                          title: '没有找到成员',
-                          subtitle: '换一个关键词试试。',
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(8, 2, 8, 16),
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) =>
-                              _buildMemberRow(filtered[index], c),
-                        ),
+              ? _EmptyBlock(
+                  icon: Icons.group_outlined,
+                  title: '暂无群成员信息',
+                  subtitle: '下拉或重试以刷新成员列表。',
+                  actionLabel: '刷新',
+                  onAction: () => _ensureMembers(force: true),
+                )
+              : filtered.isEmpty
+              ? const _EmptyBlock(
+                  icon: Icons.search_off_rounded,
+                  title: '没有找到成员',
+                  subtitle: '换一个关键词试试。',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 16),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) =>
+                      _buildMemberRow(filtered[index], c),
+                ),
         ),
       ],
     );
@@ -1192,11 +1202,9 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
   Widget _buildMemberRow(UserInfo m, FlatColors c) {
     final name = m.displayName.isNotEmpty ? m.displayName : m.username;
     final isSelf = m.id == _selfId;
-    final canEditTitle =
-        isSelf || _canModerateRoom || room.canManage;
-    final canRemove = m.role != 'owner' &&
-        !isSelf &&
-        (_canModerateRoom || room.canManage);
+    final canEditTitle = isSelf || _canModerateRoom || room.canManage;
+    final canRemove =
+        m.role != 'owner' && !isSelf && (_canModerateRoom || room.canManage);
     final editing = _editingTitleUserId == m.id;
     return Container(
       margin: const EdgeInsets.only(bottom: 2),
@@ -1272,21 +1280,21 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                 ShellIconAction(
                   icon: Icons.local_offer_outlined,
                   tooltip: '设置群头衔',
-                  size: 28,
-                  iconSize: 15,
+                  size: 44,
+                  iconSize: 17,
                   onTap: _busyKey.isNotEmpty
                       ? null
                       : () => setState(() {
-                            _editingTitleUserId = m.id;
-                            _titleDraftCtrl.text = m.title;
-                          }),
+                          _editingTitleUserId = m.id;
+                          _titleDraftCtrl.text = m.title;
+                        }),
                 ),
               if (canRemove)
                 ShellIconAction(
                   icon: Icons.remove_circle_outline,
                   tooltip: '移出群聊',
-                  size: 28,
-                  iconSize: 16,
+                  size: 44,
+                  iconSize: 18,
                   color: c.danger,
                   onTap: _busyKey.isNotEmpty ? null : () => _removeMember(m),
                 ),
@@ -1313,7 +1321,9 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                   const SizedBox(width: 4),
                   ShellTextButton(
                     label: _busyKey == 'title-${m.id}' ? '保存中…' : '保存',
-                    onTap: _busyKey.isNotEmpty ? null : () => _saveMemberTitle(m),
+                    onTap: _busyKey.isNotEmpty
+                        ? null
+                        : () => _saveMemberTitle(m),
                     fontSize: 12,
                   ),
                   ShellTextButton(
@@ -1370,102 +1380,101 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                   ),
                 )
               : candidates.isEmpty
-                  ? _EmptyBlock(
-                      icon: Icons.group_add_outlined,
-                      title: widget.members.isEmpty && !widget.membersLoading
-                          ? '暂无可邀请成员'
-                          : (q.isEmpty ? '所有成员都已加入群聊' : '没有匹配的成员'),
-                      subtitle: q.isEmpty ? '暂时没有其他可邀请的用户。' : '换一个关键词试试。',
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-                      itemCount: candidates.length,
-                      itemBuilder: (context, index) {
-                        final u = candidates[index];
-                        final checked = _inviteSelected.contains(u.id);
-                        final name = u.displayName.isNotEmpty
-                            ? u.displayName
-                            : u.username;
-                        return InkWell(
-                          onTap: _busyKey.isNotEmpty
-                              ? null
-                              : () => setState(() {
-                                    if (!_inviteSelected.add(u.id)) {
-                                      _inviteSelected.remove(u.id);
-                                    }
-                                  }),
+              ? _EmptyBlock(
+                  icon: Icons.group_add_outlined,
+                  title: widget.members.isEmpty && !widget.membersLoading
+                      ? '暂无可邀请成员'
+                      : (q.isEmpty ? '所有成员都已加入群聊' : '没有匹配的成员'),
+                  subtitle: q.isEmpty ? '暂时没有其他可邀请的用户。' : '换一个关键词试试。',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+                  itemCount: candidates.length,
+                  itemBuilder: (context, index) {
+                    final u = candidates[index];
+                    final checked = _inviteSelected.contains(u.id);
+                    final name = u.displayName.isNotEmpty
+                        ? u.displayName
+                        : u.username;
+                    return InkWell(
+                      onTap: _busyKey.isNotEmpty
+                          ? null
+                          : () => setState(() {
+                              if (!_inviteSelected.add(u.id)) {
+                                _inviteSelected.remove(u.id);
+                              }
+                            }),
+                      borderRadius: BorderRadius.circular(9),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: checked ? c.accentSoft : Colors.transparent,
                           borderRadius: BorderRadius.circular(9),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 7,
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Checkbox(
+                                value: checked,
+                                onChanged: _busyKey.isNotEmpty
+                                    ? null
+                                    : (_) => setState(() {
+                                        if (!_inviteSelected.add(u.id)) {
+                                          _inviteSelected.remove(u.id);
+                                        }
+                                      }),
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.padded,
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: checked ? c.accentSoft : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
+                            const SizedBox(width: 6),
+                            UiAvatar.size(
+                              name.isNotEmpty ? name : '成员',
+                              src: shellAbsUrl(controller, u.avatarUrl),
+                              size: 32,
+                              radius: 9,
                             ),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 26,
-                                  height: 26,
-                                  child: Checkbox(
-                                    value: checked,
-                                    onChanged: _busyKey.isNotEmpty
-                                        ? null
-                                        : (_) => setState(() {
-                                              if (!_inviteSelected.add(u.id)) {
-                                                _inviteSelected.remove(u.id);
-                                              }
-                                            }),
-                                    visualDensity: VisualDensity.compact,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.textPrimary,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                UiAvatar.size(
-                                  name.isNotEmpty ? name : '成员',
-                                  src: shellAbsUrl(controller, u.avatarUrl),
-                                  size: 32,
-                                  radius: 9,
-                                ),
-                                const SizedBox(width: 9),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: c.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 1),
-                                      Text(
-                                        '@${u.username}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: c.textMuted,
-                                        ),
-                                      ),
-                                    ],
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    '@${u.username}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: c.textMuted,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
         ),
         Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -1578,7 +1587,9 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
   Widget _buildSettings(BuildContext context, FlatColors c) {
     final settings = room.mySettings;
     final muted = controller.isRoomMuted(room) || settings.notifyMode == 'mute';
-    final notifyMode = settings.notifyMode.isEmpty ? 'all' : settings.notifyMode;
+    final notifyMode = settings.notifyMode.isEmpty
+        ? 'all'
+        : settings.notifyMode;
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 22),
       children: [
@@ -1747,9 +1758,9 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
   }
 
   Widget _settingDivider(FlatColors c) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Divider(height: 1, thickness: 1, color: c.borderSubtle),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Divider(height: 1, thickness: 1, color: c.borderSubtle),
+  );
 
   // ---------------------------------- Files ---------------------------------
 
@@ -1815,36 +1826,36 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                   ),
                 )
               : _filesError != null && _files.isEmpty
-                  ? _EmptyBlock(
-                      icon: Icons.folder_outlined,
-                      title: '文件加载失败',
-                      subtitle: _filesError!,
-                      actionLabel: '重试',
-                      onAction: () => _loadFiles(reset: true),
-                    )
-                  : _files.isEmpty
-                      ? const _EmptyBlock(
-                          icon: Icons.folder_outlined,
-                          title: '暂无相关文件',
-                          subtitle: '群里分享的文件、图片和视频会显示在这里。',
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 14),
-                          itemCount: _files.length + (_filesHasMore ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index >= _files.length) {
-                              return _LoadMoreButton(
-                                loading: _filesLoading,
-                                onTap: () => _loadFiles(reset: false),
-                              );
-                            }
-                            return _FileRow(
-                              controller: controller,
-                              file: _files[index],
-                              onJump: () => _jump(_files[index].messageId),
-                            );
-                          },
-                        ),
+              ? _EmptyBlock(
+                  icon: Icons.folder_outlined,
+                  title: '文件加载失败',
+                  subtitle: _filesError!,
+                  actionLabel: '重试',
+                  onAction: () => _loadFiles(reset: true),
+                )
+              : _files.isEmpty
+              ? const _EmptyBlock(
+                  icon: Icons.folder_outlined,
+                  title: '暂无相关文件',
+                  subtitle: '群里分享的文件、图片和视频会显示在这里。',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 14),
+                  itemCount: _files.length + (_filesHasMore ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index >= _files.length) {
+                      return _LoadMoreButton(
+                        loading: _filesLoading,
+                        onTap: () => _loadFiles(reset: false),
+                      );
+                    }
+                    return _FileRow(
+                      controller: controller,
+                      file: _files[index],
+                      onJump: () => _jump(_files[index].messageId),
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -1895,50 +1906,38 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                     crossAxisSpacing: 6,
                     childAspectRatio: 1,
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final file = images[index];
-                      final url = shellAbsUrl(controller, file.url);
-                      return Tooltip(
-                        message: '定位到图片消息',
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: () => _jump(file.messageId),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(9),
-                              child: Container(
-                                color: c.bgSurface2,
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final dpr =
-                                        MediaQuery.devicePixelRatioOf(context);
-                                    final cellW = constraints.maxWidth;
-                                    return CachedNetworkImage(
-                                      imageUrl: url,
-                                      memCacheWidth: cellW.isFinite && cellW > 0
-                                          ? (cellW * dpr).round()
-                                          : null,
-                                      fadeInDuration: Duration.zero,
-                                      fit: BoxFit.cover,
-                                      errorWidget: (_, __, ___) => Center(
-                                        child: Icon(
-                                          Icons.image_outlined,
-                                          size: 22,
-                                          color: c.textMuted,
-                                        ),
-                                      ),
-                                    );
-                                  },
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final file = images[index];
+                    final url = shellAbsUrl(controller, file.url);
+                    return Tooltip(
+                      message: '定位到图片消息',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => _jump(file.messageId),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: Container(
+                              color: c.bgSurface2,
+                              child: Image.network(
+                                url,
+                                fit: BoxFit.cover,
+                                filterQuality: FilterQuality.medium,
+                                gaplessPlayback: true,
+                                errorBuilder: (_, __, ___) => Center(
+                                  child: Icon(
+                                    Icons.image_outlined,
+                                    size: 22,
+                                    color: c.textMuted,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      );
-                    },
-                    childCount: images.length,
-                  ),
+                      ),
+                    );
+                  }, childCount: images.length),
                 ),
         ),
         if (_albumHasMore)
@@ -1957,7 +1956,8 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
 
   Widget _buildAnnouncement(BuildContext context, FlatColors c) {
     final canModerate = _canModerateRoom || room.canManage;
-    final items = controller.announcementsByRoom[room.id] ??
+    final items =
+        controller.announcementsByRoom[room.id] ??
         const <ChannelAnnouncement>[];
     final loading = controller.announcementsLoading.contains(room.id);
     final error = controller.announcementsError[room.id];
@@ -2011,17 +2011,13 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
             children: [
               Icon(Icons.campaign_outlined, size: 30, color: c.textMuted),
               const SizedBox(height: 8),
-              Text(
-                '暂无群公告',
-                style: TextStyle(fontSize: 13, color: c.textMuted),
-              ),
+              Text('暂无群公告', style: TextStyle(fontSize: 13, color: c.textMuted)),
             ],
           ),
         ),
       );
     } else {
-      final showHeader =
-          loading || (error != null && error.isNotEmpty);
+      final showHeader = loading || (error != null && error.isNotEmpty);
       final headerCount = showHeader ? 1 : 0;
       listArea = ListView.builder(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
@@ -2058,8 +2054,7 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                         ),
                         ShellTextButton(
                           label: '重试',
-                          onTap: () =>
-                              controller.loadAnnouncements(room.id),
+                          onTap: () => controller.loadAnnouncements(room.id),
                         ),
                       ],
                     ),
@@ -2120,8 +2115,7 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                     hintStyle: TextStyle(fontSize: 13, color: c.textMuted),
                     filled: true,
                     fillColor: c.bgInput,
-                    counterStyle:
-                        TextStyle(fontSize: 11, color: c.textMuted),
+                    counterStyle: TextStyle(fontSize: 11, color: c.textMuted),
                     contentPadding: const EdgeInsets.all(11),
                     border: border,
                     enabledBorder: border,
@@ -2135,8 +2129,7 @@ class _RoomSidePanelState extends State<RoomSidePanel> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: UiButton(
-                    label:
-                        _busyKey == 'announcement' ? '发布中…' : '发布公告',
+                    label: _busyKey == 'announcement' ? '发布中…' : '发布公告',
                     icon: Icons.send_rounded,
                     size: UiButtonSize.small,
                     loading: _busyKey == 'announcement',
@@ -2266,14 +2259,12 @@ class _ToolGrid extends StatelessWidget {
                 children: [
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 110),
-                    width: 40,
-                    height: 40,
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: hover ? c.accentSoft : c.bgSurface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: hover ? c.accent : c.border,
-                      ),
+                      border: Border.all(color: hover ? c.accent : c.border),
                     ),
                     alignment: Alignment.center,
                     child: Icon(item.icon, size: 19, color: c.accent),
@@ -2324,11 +2315,7 @@ class _HoverTapState extends State<_HoverTap> {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.title,
-    this.trailing,
-    this.onTrailingTap,
-  });
+  const _SectionTitle({required this.title, this.trailing, this.onTrailingTap});
 
   final String title;
   final String? trailing;
@@ -2446,27 +2433,28 @@ class _AvatarGrid extends StatelessWidget {
         ),
     ];
     if (children.isEmpty) {
-      return Text(
-        '暂无成员',
-        style: TextStyle(fontSize: 12, color: c.textMuted),
-      );
+      return Text('暂无成员', style: TextStyle(fontSize: 12, color: c.textMuted));
     }
     final cols = threeColumns ? 4 : 5;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i += cols) {
       final row = <Widget>[];
       for (var j = 0; j < cols; j++) {
-        row.add(Expanded(
-          child: i + j < children.length ? children[i + j] : const SizedBox(),
-        ));
+        row.add(
+          Expanded(
+            child: i + j < children.length ? children[i + j] : const SizedBox(),
+          ),
+        );
       }
-      rows.add(Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: row,
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: row,
+          ),
         ),
-      ));
+      );
     }
     return Column(children: rows);
   }
@@ -2494,12 +2482,14 @@ class _AnnouncementCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final creator =
-        item.creatorName.trim().isEmpty ? '管理员' : item.creatorName.trim();
+    final creator = item.creatorName.trim().isEmpty
+        ? '管理员'
+        : item.creatorName.trim();
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t.clamp(0.0, 1.0),
@@ -2514,9 +2504,7 @@ class _AnnouncementCard extends StatelessWidget {
           color: c.bgSurface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isLatest
-                ? c.accent.withValues(alpha: 0.45)
-                : c.border,
+            color: isLatest ? c.accent.withValues(alpha: 0.45) : c.border,
           ),
         ),
         child: Column(
@@ -2568,8 +2556,8 @@ class _AnnouncementCard extends StatelessWidget {
                     icon: Icons.delete_outline_rounded,
                     tooltip: deleting ? '删除中…' : '删除公告',
                     onTap: deleting ? null : onDelete,
-                    size: 28,
-                    iconSize: 16,
+                    size: 44,
+                    iconSize: 18,
                   ),
               ],
             ),
@@ -2686,9 +2674,12 @@ class _MenuRow extends StatelessWidget {
       onTap: onTap,
       builder: (hover) => AnimatedContainer(
         duration: const Duration(milliseconds: 110),
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
-          color: hover ? (danger ? c.dangerSoft : c.bgHover) : Colors.transparent,
+          color: hover
+              ? (danger ? c.dangerSoft : c.bgHover)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(9),
         ),
         child: Row(
@@ -2696,7 +2687,9 @@ class _MenuRow extends StatelessWidget {
             Icon(
               icon,
               size: 17,
-              color: enabled ? (danger ? c.danger : c.textSecondary) : c.textMuted,
+              color: enabled
+                  ? (danger ? c.danger : c.textSecondary)
+                  : c.textMuted,
             ),
             const SizedBox(width: 9),
             Expanded(
@@ -2812,8 +2805,9 @@ class _RadioMemberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
-    final name =
-        member.displayName.isNotEmpty ? member.displayName : member.username;
+    final name = member.displayName.isNotEmpty
+        ? member.displayName
+        : member.username;
     return _HoverTap(
       onTap: onTap,
       builder: (hover) => Container(
@@ -2824,9 +2818,7 @@ class _RadioMemberRow extends StatelessWidget {
               ? c.accentSoft
               : (hover ? c.bgHover : Colors.transparent),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? c.accent : Colors.transparent,
-          ),
+          border: Border.all(color: selected ? c.accent : Colors.transparent),
         ),
         child: Row(
           children: [
@@ -3095,17 +3087,17 @@ class _SwitchRow extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: TextStyle(fontSize: 11.5, height: 1.4, color: c.textMuted),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.4,
+                  color: c.textMuted,
+                ),
               ),
             ],
           ),
         ),
         const SizedBox(width: 10),
-        ShellFlatSwitch(
-          value: value,
-          enabled: enabled,
-          onChanged: onChanged,
-        ),
+        ShellFlatSwitch(value: value, enabled: enabled, onChanged: onChanged),
       ],
     );
   }
@@ -3142,17 +3134,11 @@ class _NotifyOption extends StatelessWidget {
                 ? c.accentSoft
                 : (hover ? c.bgHover : Colors.transparent),
             borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: selected ? c.accent : Colors.transparent,
-            ),
+            border: Border.all(color: selected ? c.accent : Colors.transparent),
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 17,
-                color: selected ? c.accent : c.textMuted,
-              ),
+              Icon(icon, size: 17, color: selected ? c.accent : c.textMuted),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -3209,14 +3195,12 @@ class _TabChip extends StatelessWidget {
       onTap: onTap,
       builder: (hover) => AnimatedContainer(
         duration: const Duration(milliseconds: 110),
-        height: 30,
+        height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? c.accentSoft : (hover ? c.bgHover : c.bgInput),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? c.accent : Colors.transparent,
-          ),
+          border: Border.all(color: selected ? c.accent : Colors.transparent),
         ),
         child: Text(
           label,
@@ -3273,26 +3257,20 @@ class _FileRow extends StatelessWidget {
                 color: c.bgSurface2,
                 alignment: Alignment.center,
                 child: file.isImage && url.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: url,
+                    ? Image.network(
+                        url,
                         width: 38,
                         height: 38,
-                        memCacheWidth:
-                            (38 * MediaQuery.devicePixelRatioOf(context))
-                                .round(),
-                        fadeInDuration: Duration.zero,
                         fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => Icon(
+                        filterQuality: FilterQuality.medium,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => Icon(
                           Icons.image_outlined,
                           size: 19,
                           color: c.textMuted,
                         ),
                       )
-                    : Icon(
-                        _iconFor(file),
-                        size: 19,
-                        color: c.textMuted,
-                      ),
+                    : Icon(_iconFor(file), size: 19, color: c.textMuted),
               ),
             ),
             const SizedBox(width: 9),
@@ -3322,11 +3300,7 @@ class _FileRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            ShellTextButton(
-              label: '定位',
-              fontSize: 11.5,
-              onTap: onJump,
-            ),
+            ShellTextButton(label: '定位', fontSize: 11.5, onTap: onJump),
           ],
         ),
       ),

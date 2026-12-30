@@ -27,7 +27,7 @@ const state = reactive({
 	token: getStoredToken(),
 	session: null,
 	site: {
-		siteName: 'ToneChat',
+		siteName: 'BilinChat',
 		siteIconUrl: '',
 		allowPublicRegister: false,
 		bootstrapRequired: false,
@@ -35,7 +35,7 @@ const state = reactive({
 	}
 });
 
-const LAST_USER_KEY = 'tonechat.lastUserId';
+const LAST_USER_KEY = 'bilinchat.lastUserId';
 
 function clearAuthState() {
 	const userId = Number(state.session?.userId || 0);
@@ -52,7 +52,7 @@ function clearAuthState() {
 }
 
 function applySiteMetadata(site) {
-	const siteName = String(site?.siteName || 'ToneChat').trim() || 'ToneChat';
+	const siteName = String(site?.siteName || 'BilinChat').trim() || 'BilinChat';
 	const siteIconUrl = String(site?.siteIconUrl || '').trim();
 	document.title = siteName;
 
@@ -158,7 +158,7 @@ function setSite(site) {
 	state.site = {
 		...state.site,
 		...site,
-		siteName: String(site?.siteName || 'ToneChat').trim() || 'ToneChat',
+		siteName: String(site?.siteName || 'BilinChat').trim() || 'BilinChat',
 		siteIconUrl: String(site?.siteIconUrl || '').trim(),
 		allowPublicRegister,
 		bootstrapRequired,

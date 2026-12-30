@@ -1,8 +1,8 @@
 import { touchPresence } from '../presence.js';
 
-const INTERNAL_AUTH_HEADER = 'x-cfchat-internal-auth';
-const VERIFIED_USER_ID_HEADER = 'x-cfchat-verified-user-id';
-const VERIFIED_TOKEN_HASH_HEADER = 'x-cfchat-verified-token-hash';
+const INTERNAL_AUTH_HEADER = 'x-bilinchat-internal-auth';
+const VERIFIED_USER_ID_HEADER = 'x-bilinchat-verified-user-id';
+const VERIFIED_TOKEN_HASH_HEADER = 'x-bilinchat-verified-token-hash';
 
 function sendJson(ws, payload) {
   try {

@@ -1,4 +1,4 @@
-package com.tonechat.tonechat_client
+package com.yylxyth.bilinchat
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -42,8 +42,8 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
-private const val TAG = "ToneChatNative"
-private const val NATIVE_PREFS = "tonechat_native"
+private const val TAG = "BilinChatNative"
+private const val NATIVE_PREFS = "bilinchat_native"
 private const val CHANNEL_SERVICE = "foreground_service"
 private const val CHANNEL_MESSAGES = "messages"
 private const val SERVICE_NOTIFICATION_ID = 1
@@ -54,9 +54,9 @@ class MainActivity : FlutterActivity() {
     private var firstResumeHandled = false
     private var initialDeepLink: String? = null
 
-    private fun toneChatDeepLink(intent: Intent?): String? {
+    private fun bilinChatDeepLink(intent: Intent?): String? {
         val uri = intent?.data ?: return null
-        if (uri.scheme == "tonechat") {
+        if (uri.scheme == "bilinchat") {
             return uri.toString()
         }
         return null
@@ -64,14 +64,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val link = toneChatDeepLink(intent)
+        val link = bilinChatDeepLink(intent)
         if (link != null) {
             initialDeepLink = link
             intent.data = null
         }
         methodChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "tonechat/platform"
+            "bilinchat/platform"
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 handlePlatformCall(call, result)
@@ -82,7 +82,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val link = toneChatDeepLink(intent)
+        val link = bilinChatDeepLink(intent)
         if (link != null) {
             intent.data = null
             mainHandler.postDelayed({
@@ -94,14 +94,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        ToneChatForegroundService.isActivityForeground = true
+        BilinChatForegroundService.isActivityForeground = true
         val delay = if (!firstResumeHandled) 1000L else 150L
         firstResumeHandled = true
         dispatchPendingNotificationTap(intent, delayMs = delay)
     }
 
     override fun onPause() {
-        ToneChatForegroundService.isActivityForeground = false
+        BilinChatForegroundService.isActivityForeground = false
         super.onPause()
     }
 
@@ -120,7 +120,7 @@ class MainActivity : FlutterActivity() {
             }, delayMs)
             return
         }
-        val link = toneChatDeepLink(source)
+        val link = bilinChatDeepLink(source)
         if (link != null) {
             source.data = null
             mainHandler.postDelayed({
@@ -132,7 +132,7 @@ class MainActivity : FlutterActivity() {
     private fun handlePlatformCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "startToneChatService" -> {
+                "startBilinChatService" -> {
                     val serverUrl = call.argument<String>("serverUrl") ?: ""
                     val token = call.argument<String>("token") ?: ""
                     val deviceId = call.argument<String>("deviceId") ?: ""
@@ -144,9 +144,9 @@ class MainActivity : FlutterActivity() {
                         .apply()
                     val serviceIntent = Intent(
                         this,
-                        ToneChatForegroundService::class.java
+                        BilinChatForegroundService::class.java
                     ).apply {
-                        action = ToneChatForegroundService.ACTION_START
+                        action = BilinChatForegroundService.ACTION_START
                         putExtra("serverUrl", serverUrl)
                         putExtra("token", token)
                         putExtra("deviceId", deviceId)
@@ -154,21 +154,21 @@ class MainActivity : FlutterActivity() {
                     startForegroundService(serviceIntent)
                     result.success(true)
                 }
-                "stopToneChatService" -> {
+                "stopBilinChatService" -> {
                     val stopIntent = Intent(
                         this,
-                        ToneChatForegroundService::class.java
-                    ).apply { action = ToneChatForegroundService.ACTION_STOP }
+                        BilinChatForegroundService::class.java
+                    ).apply { action = BilinChatForegroundService.ACTION_STOP }
                     try {
                         startService(stopIntent)
                     } catch (e: Exception) {
                         Log.w(TAG, "stop service via intent failed: ${e.message}")
                     }
-                    stopService(Intent(this, ToneChatForegroundService::class.java))
+                    stopService(Intent(this, BilinChatForegroundService::class.java))
                     result.success(null)
                 }
-                "isToneChatServiceRunning" -> {
-                    result.success(ToneChatForegroundService.isRunning)
+                "isBilinChatServiceRunning" -> {
+                    result.success(BilinChatForegroundService.isRunning)
                 }
                 "syncNotificationFilters" -> {
                     val selfUserId = (call.argument<Number>("selfUserId")?.toLong() ?: 0L)
@@ -251,7 +251,7 @@ class MainActivity : FlutterActivity() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "channel error for ${call.method}: ${e.message}")
-            result.error("TONECHAT_NATIVE_ERROR", e.message, null)
+            result.error("BILINCHAT_NATIVE_ERROR", e.message, null)
         }
     }
 
@@ -340,17 +340,17 @@ class MainActivity : FlutterActivity() {
 }
 
 /**
- * Foreground service that keeps the ToneChat user-inbox WebSocket alive in the
+ * Foreground service that keeps the BilinChat user-inbox WebSocket alive in the
  * background, even after the Activity is swiped away from recents.
  *
  * Notification dedup: when MainActivity is foreground, Dart UI handles incoming
  * messages and local notifications; the service only posts notifications while
  * the Activity is in the background / destroyed.
  */
-class ToneChatForegroundService : Service() {
+class BilinChatForegroundService : Service() {
     companion object {
-        const val ACTION_START = "com.tonechat.tonechat_client.action.START"
-        const val ACTION_STOP = "com.tonechat.tonechat_client.action.STOP"
+        const val ACTION_START = "com.yylxyth.bilinchat.action.START"
+        const val ACTION_STOP = "com.yylxyth.bilinchat.action.STOP"
 
         @Volatile
         var isRunning: Boolean = false
@@ -511,7 +511,7 @@ class ToneChatForegroundService : Service() {
                 reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(30000L)
             }
             isRunning = false
-        }, "ToneChatInboxSupervisor")
+        }, "BilinChatInboxSupervisor")
         thread.isDaemon = true
         workerThread = thread
         thread.start()
@@ -521,7 +521,7 @@ class ToneChatForegroundService : Service() {
         stopHeartbeat()
         if (scheduler == null || scheduler?.isShutdown == true) {
             scheduler = Executors.newSingleThreadScheduledExecutor { r ->
-                Thread(r, "ToneChatHeartbeat")
+                Thread(r, "BilinChatHeartbeat")
             }
         }
         heartbeatFuture = scheduler?.scheduleWithFixedDelay({
@@ -601,7 +601,7 @@ class ToneChatForegroundService : Service() {
             val senderName = msg.optJSONObject("sender")
                 ?.optString("displayName", "") ?: ""
             val title = roomName.ifBlank {
-                if (senderName.isNotBlank()) senderName else "ToneChat"
+                if (senderName.isNotBlank()) senderName else "BilinChat"
             }
 
             // Honor room-level notify_mode = mention when known via SharedPreferences
@@ -660,7 +660,7 @@ class ToneChatForegroundService : Service() {
         val pending = buildMainActivityPendingIntent(0, "public", 0, false)
         return Notification.Builder(this, CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("ToneChat 正在保持连接")
+            .setContentTitle("BilinChat 正在保持连接")
             .setContentText("后台实时消息接收中")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -719,7 +719,7 @@ class ToneChatForegroundService : Service() {
             val pending = buildMainActivityPendingIntent(0, "public", 987654, false)
             val notification = Notification.Builder(this, CHANNEL_MESSAGES)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("ToneChat 后台连接已达系统时限")
+                .setContentTitle("BilinChat 后台连接已达系统时限")
                 .setContentText("点击重新连接并保持后台在线")
                 .setStyle(
                     Notification.BigTextStyle().bigText(
@@ -1074,7 +1074,7 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             return
         }
-        val prefs = context.getSharedPreferences("tonechat_native", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("bilinchat_native", Context.MODE_PRIVATE)
         val autoStart = prefs.getBoolean("auto_start", false)
         if (!autoStart) return
         val serverUrl = prefs.getString("server_url", null)
@@ -1084,9 +1084,9 @@ class BootReceiver : BroadcastReceiver() {
         try {
             val serviceIntent = Intent(
                 context,
-                ToneChatForegroundService::class.java
+                BilinChatForegroundService::class.java
             ).apply {
-                this.action = ToneChatForegroundService.ACTION_START
+                this.action = BilinChatForegroundService.ACTION_START
             }
             context.startForegroundService(serviceIntent)
         } catch (e: Exception) {

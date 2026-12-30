@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api_client.dart';
 import '../../core/models.dart';
@@ -22,6 +23,16 @@ String _absUrl(AppController controller, String url) {
   if (url.isEmpty) return '';
   if (url.startsWith('http://') || url.startsWith('https://')) return url;
   return controller.api.absoluteUrl(url);
+}
+
+/// 按会话保存的输入草稿：内存 Map 保证切换会话即时恢复，
+/// 同时按 serverUrl / userId / roomKey 隔离写入 SharedPreferences。
+final Map<String, String> _composerDraftMemory = <String, String>{};
+
+String _composerDraftKey(AppController controller, String roomKey) {
+  final serverUrl = (controller.serverUrl ?? '').trim();
+  final userId = controller.session?.userId ?? 0;
+  return 'bilinchat.composer.draft.$serverUrl|$userId|$roomKey';
 }
 
 String _errorTextOf(Object error) {
@@ -67,6 +78,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   bool _joining = false;
   bool _dragOverlayVisible = false;
   String _roomKey = '';
+  String _draftStorageKey = '';
+  bool _restoringDraft = false;
+  int _draftLoadToken = 0;
+  Future<void> _draftWriteQueue = Future<void>.value();
 
   bool get _supportsDesktopDrop =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux);
@@ -78,24 +93,134 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     super.initState();
     _roomKey = _controller.activeRoom?.roomKey ?? '';
     _controller.addListener(_onControllerChanged);
+    _msgCtrl.addListener(_onMessageTextChanged);
+    _restoreDraftForRoom(_roomKey);
   }
 
   @override
   void didUpdateWidget(covariant ChatRoomView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
+      if (_msgCtrl.text.isNotEmpty) _saveCurrentDraft(_msgCtrl.text);
       oldWidget.controller.removeListener(_onControllerChanged);
       widget.controller.addListener(_onControllerChanged);
       _roomKey = widget.controller.activeRoom?.roomKey ?? '';
+      _replyTarget = null;
+      _errorText = '';
+      _joining = false;
+      _dragOverlayVisible = false;
+      _restoreDraftForRoom(_roomKey);
     }
   }
 
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _draftLoadToken++;
     _controller.removeListener(_onControllerChanged);
+    _msgCtrl.removeListener(_onMessageTextChanged);
     _msgCtrl.dispose();
     super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Per-room composer drafts
+  // ---------------------------------------------------------------------------
+
+  void _setComposerText(String text) {
+    _restoringDraft = true;
+    try {
+      _msgCtrl.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    } finally {
+      _restoringDraft = false;
+    }
+  }
+
+  void _onMessageTextChanged() {
+    if (_restoringDraft) return;
+    _draftLoadToken++;
+    _saveCurrentDraft(_msgCtrl.text);
+  }
+
+  void _saveCurrentDraft(String text) {
+    final key = _draftStorageKey;
+    if (key.isEmpty) return;
+    if (text.isEmpty) {
+      _removeDraftByKey(key);
+    } else {
+      _composerDraftMemory[key] = text;
+      _enqueueDraftWrite((prefs) => prefs.setString(key, text));
+    }
+  }
+
+  void _removeDraftByKey(String key) {
+    if (key.isEmpty) return;
+    _composerDraftMemory.remove(key);
+    _enqueueDraftWrite((prefs) => prefs.remove(key));
+  }
+
+  void _clearDraftAfterSendSuccess(String key, String sentRawText) {
+    if (key.isEmpty) return;
+    final existing = _composerDraftMemory[key];
+    if (existing == null) return;
+    if (key == _draftStorageKey && _msgCtrl.text.isNotEmpty) return;
+    if (existing != sentRawText) return;
+    _removeDraftByKey(key);
+  }
+
+  void _enqueueDraftWrite(
+    Future<void> Function(SharedPreferences prefs) action,
+  ) {
+    _draftWriteQueue = _draftWriteQueue.then((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await action(prefs);
+      } catch (_) {
+        // 忽略本地草稿存储失败，内存草稿仍然可用。
+      }
+    });
+  }
+
+  void _restoreDraftForRoom(String roomKey) {
+    final token = ++_draftLoadToken;
+    _draftStorageKey =
+        roomKey.isEmpty ? '' : _composerDraftKey(_controller, roomKey);
+    final key = _draftStorageKey;
+    if (key.isEmpty) {
+      _setComposerText('');
+      return;
+    }
+    final cached = _composerDraftMemory[key];
+    if (cached != null) {
+      _setComposerText(cached);
+      return;
+    }
+    _setComposerText('');
+    unawaited(_loadDraftFromPrefs(key, roomKey, token));
+  }
+
+  Future<void> _loadDraftFromPrefs(
+    String key,
+    String roomKey,
+    int token,
+  ) async {
+    String stored = '';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      stored = prefs.getString(key) ?? '';
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (token != _draftLoadToken) return;
+    if (_roomKey != roomKey || _draftStorageKey != key) return;
+    if (_msgCtrl.text.isNotEmpty) return;
+    if (stored.isEmpty) return;
+    _composerDraftMemory[key] = stored;
+    _setComposerText(stored);
   }
 
   /// Reset all room-scoped composer state when the active room switches.
@@ -103,12 +228,15 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   void _onControllerChanged() {
     final key = _controller.activeRoom?.roomKey ?? '';
     if (key != _roomKey) {
+      // 离开旧会话时仅保存非空输入；空输入可能来自发送中的临时清空，
+      // 不能在这里删除草稿（只有发送成功或用户清空才删除）。
+      if (_msgCtrl.text.isNotEmpty) _saveCurrentDraft(_msgCtrl.text);
       _roomKey = key;
       _replyTarget = null;
       _errorText = '';
       _joining = false;
       _dragOverlayVisible = false;
-      _msgCtrl.clear();
+      _restoreDraftForRoom(key);
       if (mounted) setState(() {});
       return;
     }
@@ -153,7 +281,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final c = _controller;
     final room = c.activeRoom;
     if (room == null || !_canSendToRoom(room)) return;
-    final text = _msgCtrl.text.trim();
+    final rawText = _msgCtrl.text;
+    final text = rawText.trim();
+    final sentDraftKey = _draftStorageKey;
     final replyTarget = _replyTarget;
     final replyRecalled =
         replyTarget != null && c.isMessageRecalled(replyTarget.id);
@@ -201,18 +331,26 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         mentionAll: selection.mentionAll,
         mentionUserIds: selection.mentionUserIds,
       );
-      if (!mounted || _roomKey != roomKey) return;
+      if (!mounted) return;
+      if (_roomKey != roomKey) {
+        if (outcome.error == null) {
+          _clearDraftAfterSendSuccess(sentDraftKey, rawText);
+        }
+        return;
+      }
       if (outcome.error != null) {
         final message = outcome.sentCount > 0
             ? '已发送 ${outcome.sentCount} 个附件，其余发送失败：${outcome.error}'
             : '发送失败：${outcome.error}';
         setState(() => _errorText = message);
         _showToast(message);
-        // 失败：保留托盘（sendPendingAttachments 已保留未成功项）、输入文本与引用供重试。
+        // 失败：保留托盘（sendPendingAttachments 已保留未成功项）、输入文本、
+        // 草稿与引用供重试。
         return;
       }
-      // 仅全部成功后才清空输入与引用。
-      _msgCtrl.clear();
+      // 仅全部成功后才清空输入、草稿与引用。
+      _setComposerText('');
+      _clearDraftAfterSendSuccess(sentDraftKey, rawText);
       setState(() {
         _replyTarget = null;
         _errorText = '';
@@ -228,7 +366,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       mentionAll: selection.mentionAll,
       mentionUserIds: selection.mentionUserIds,
     );
-    _msgCtrl.clear();
+    _setComposerText('');
     if (mounted) {
       setState(() {
         _replyTarget = null;
@@ -238,9 +376,16 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final sentRoomKey = room.roomKey;
     try {
       await future;
+      if (!mounted) return;
+      _clearDraftAfterSendSuccess(sentDraftKey, rawText);
     } catch (e) {
-      if (!mounted || _roomKey != sentRoomKey) return;
+      if (!mounted) return;
+      if (_roomKey != sentRoomKey) return;
       final message = _errorTextOf(e);
+      if (_msgCtrl.text.isEmpty && rawText.isNotEmpty) {
+        _setComposerText(rawText);
+        _saveCurrentDraft(rawText);
+      }
       setState(() => _errorText = message);
       _showToast(message);
     }

@@ -1,7 +1,7 @@
 {
-  "name": "ToneChat",
-  "short_name": "ToneChat",
-  "description": "ToneChat 团队沟通与协作空间",
+  "name": "BilinChat",
+  "short_name": "BilinChat",
+  "description": "BilinChat 团队沟通与协作空间",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

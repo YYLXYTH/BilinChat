@@ -47,10 +47,10 @@ import {
 } from './utils.js';
 
 const app = new Hono();
-const INTERNAL_AUTH_HEADER = 'x-cfchat-internal-auth';
-const VERIFIED_USER_ID_HEADER = 'x-cfchat-verified-user-id';
-const VERIFIED_IS_ADMIN_HEADER = 'x-cfchat-verified-is-admin';
-const VERIFIED_AT_HEADER = 'x-cfchat-verified-at';
+const INTERNAL_AUTH_HEADER = 'x-bilinchat-internal-auth';
+const VERIFIED_USER_ID_HEADER = 'x-bilinchat-verified-user-id';
+const VERIFIED_IS_ADMIN_HEADER = 'x-bilinchat-verified-is-admin';
+const VERIFIED_AT_HEADER = 'x-bilinchat-verified-at';
 
 const LOGIN_RATE_LIMIT = 20;
 const REGISTER_RATE_LIMIT = 10;
@@ -934,7 +934,7 @@ app.get('/api/ws/inbox', async (c) => {
   headers.set(VERIFIED_USER_ID_HEADER, String(session.userId));
   headers.set(VERIFIED_IS_ADMIN_HEADER, session.isAdmin ? '1' : '0');
   headers.set(VERIFIED_AT_HEADER, String(Date.now()));
-  headers.set('x-cfchat-verified-token-hash', String(session.tokenHash || ''));
+  headers.set('x-bilinchat-verified-token-hash', String(session.tokenHash || ''));
 
   const originalUrl = new URL(c.req.url);
   const connectUrl = new URL('https://inbox/connect');
@@ -972,8 +972,8 @@ app.get('/api/ws/:kind/:id', async (c) => {
   headers.set(VERIFIED_USER_ID_HEADER, String(session.userId));
   headers.set(VERIFIED_IS_ADMIN_HEADER, session.isAdmin ? '1' : '0');
   headers.set(VERIFIED_AT_HEADER, String(Date.now()));
-  headers.set('x-cfchat-verified-token-hash', String(session.tokenHash || ''));
-  headers.set('x-cfchat-verified-session-version', String(Number(session.sessionVersion || 0)));
+  headers.set('x-bilinchat-verified-token-hash', String(session.tokenHash || ''));
+  headers.set('x-bilinchat-verified-session-version', String(Number(session.sessionVersion || 0)));
 
   const request = new Request(url.toString(), {
     method: c.req.raw.method,

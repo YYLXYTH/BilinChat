@@ -72,7 +72,7 @@ const emit = defineEmits([
   'clear-reply'
 ]);
 
-const SEND_MODE_KEY = 'tonechat.composer.sendMode';
+const SEND_MODE_KEY = 'bilinchat.composer.sendMode';
 
 const fileInputEl = ref(null);
 const textareaWrapEl = ref(null);

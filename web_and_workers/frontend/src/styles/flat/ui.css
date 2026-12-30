@@ -79,6 +79,18 @@
 	border-color: var(--danger);
 }
 
+.ui-button.app-dialog__confirm--danger {
+	background: var(--danger-fill);
+	border-color: var(--danger-fill);
+	color: var(--text-inverse);
+}
+
+.ui-button.app-dialog__confirm--danger:hover:not(:disabled) {
+	background: var(--danger-hover);
+	border-color: var(--danger-hover);
+	color: var(--text-inverse);
+}
+
 .ui-button--sm {
 	height: 32px;
 	padding: 0 12px;
@@ -117,6 +129,98 @@
 .ui-button:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------
+   Shared accessible dialog host
+   ------------------------------------------------------------------ */
+.app-dialog {
+	width: min(440px, 100%);
+}
+
+.app-dialog:focus {
+	outline: none;
+}
+
+.app-dialog__header {
+	padding-right: 10px;
+}
+
+.app-dialog__form {
+	display: flex;
+	flex-direction: column;
+}
+
+.app-dialog__body {
+	gap: 12px;
+}
+
+.app-dialog__message {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: 14px;
+	line-height: 1.65;
+	overflow-wrap: anywhere;
+}
+
+.app-dialog--danger .app-dialog__message {
+	color: var(--text-primary);
+}
+
+.app-dialog__field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.app-dialog__field > span {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text-secondary);
+}
+
+.app-dialog__input--invalid,
+.app-dialog__input--invalid:focus {
+	border-color: var(--danger);
+	box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.app-dialog__error {
+	margin: -4px 0 0;
+	color: var(--danger);
+	font-size: 12.5px;
+	line-height: 1.5;
+}
+
+.app-dialog__footer {
+	padding-top: 2px;
+}
+
+.app-dialog__footer .ui-button {
+	min-height: 40px;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+	.ui-button,
+	.ui-button--sm {
+		min-height: 44px;
+	}
+
+	.ui-button--icon,
+	.ui-button--sm.ui-button--icon {
+		width: 44px;
+		min-width: 44px;
+		height: 44px;
+	}
+
+	.ui-input,
+	.ui-select__trigger {
+		min-height: 44px;
+	}
+
+	.app-dialog__footer .ui-button {
+		min-height: 44px;
+	}
 }
 
 /* ------------------------------------------------------------------

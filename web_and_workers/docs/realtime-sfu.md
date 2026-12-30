@@ -4,7 +4,7 @@
 
 ## 1. 所需 Secrets
 
-Worker 服务名为 `cfchat`（见 `wrangler.toml`）。凭据由 `worker/src/runtime-config.js` 中的 `resolveSfuConfig(env)` 与 `resolveTurnConfig(env)` 读取：
+Worker 服务名为 `bilinchat`（见 `wrangler.toml`）。凭据由 `worker/src/runtime-config.js` 中的 `resolveSfuConfig(env)` 与 `resolveTurnConfig(env)` 读取：
 
 | Secret 名称 | 来源（Cloudflare API 字段） | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ node scripts/setup-sfu.mjs
 
 | 参数 / 环境变量 | 作用 |
 | --- | --- |
-| `--app-name <name>` | SFU 应用名称，默认 `tonechat`；也可用环境变量 `REALTIME_SFU_APP_NAME`。同名则复用，否则新建 |
+| `--app-name <name>` | SFU 应用名称，默认 `bilinchat`；也可用环境变量 `REALTIME_SFU_APP_NAME`。同名则复用，否则新建 |
 | `--turn-key-name <name>` | TURN Key 名称，默认 `<app-name>-turn` |
 | `--with-turn` | 同时配置 TURN Key（**默认行为**） |
 | `--no-turn` | 只配置 SFU，不创建/写入 TURN secrets |
@@ -72,7 +72,7 @@ node scripts/setup-sfu.mjs
   - 列表 TURN Key：`GET .../realtime/turn_keys`；创建：`POST .../realtime/turn_keys`（请求体 `{"name":"..."}`，返回 `result.uid` 与 `result.secret`）。
   - 兼容回退说明：旧路径 `/accounts/{id}/calls/apps` 与 `/accounts/{id}/calls/turn_keys` 已被官方标记 deprecated（计划 2027-09-15 移除），脚本默认使用新的 `/realtime/...` 路径。
 - 写入 secret：优先使用项目本地 `node_modules/wrangler/bin/wrangler.js`，找不到时回退 `npx wrangler`，执行：
-  `wrangler secret put <NAME> --name cfchat`，通过 **stdin** 传入值（`cwd = web_and_workers`），stdout/stderr 不回显值。任何错误日志都会对 secret/token 做 `[REDACTED]` 脱敏。
+  `wrangler secret put <NAME> --name bilinchat`，通过 **stdin** 传入值（`cwd = web_and_workers`），stdout/stderr 不回显值。任何错误日志都会对 secret/token 做 `[REDACTED]` 脱敏。
 
 ## 3. Dashboard 手动创建步骤
 
@@ -80,12 +80,12 @@ node scripts/setup-sfu.mjs
 
 1. **创建 SFU App**
    - 打开 [Cloudflare Dashboard → Realtime → Serverless SFU](https://dash.cloudflare.com/?to=/:account/realtime/sfu)（路径：**Realtime → Serverless SFU**）。
-   - 点击创建应用，命名如 `tonechat`。
+   - 点击创建应用，命名如 `bilinchat`。
    - 创建成功后页面会展示 **App ID**（即 `uid`）和 **App Secret**（`secret`）。**立即复制保存 App Secret**，关闭后无法再次查看（如丢失可用 `--rotate-secret` 或新建应用）。
 2. **（可选，推荐）创建 TURN Key**
    - 打开 [Cloudflare Dashboard → Realtime → TURN Server](https://dash.cloudflare.com/?to=/:account/realtime/turn)。
    - 点击 **Create TURN Key** 创建密钥，记录 **Key ID**（`uid`）和 **Secret**（只显示一次）。
-3. **写入 Worker `cfchat` 的 Secrets**
+3. **写入 Worker `bilinchat` 的 Secrets**
    - 命令行方式（在 `web_and_workers` 下逐条执行并按提示粘贴值，粘贴时终端不回显）：
      ```powershell
      npx wrangler secret put REALTIME_SFU_APP_ID
@@ -93,7 +93,7 @@ node scripts/setup-sfu.mjs
      npx wrangler secret put REALTIME_TURN_KEY_ID
      npx wrangler secret put REALTIME_TURN_KEY_SECRET
      ```
-   - 或在 Dashboard 操作：**Workers & Pages → cfchat → Settings → Variables and Secrets → Add → Type 选 Secret**，依次添加上述 4 个名称。
+   - 或在 Dashboard 操作：**Workers & Pages → bilinchat → Settings → Variables and Secrets → Add → Type 选 Secret**，依次添加上述 4 个名称。
 4. 检查已配置名称（只列出名称，不显示值）：
    ```powershell
    npx wrangler secret list

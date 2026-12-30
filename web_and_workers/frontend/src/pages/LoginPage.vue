@@ -72,7 +72,7 @@ async function submit() {
 				<h1 class="auth-title">{{ store.site.siteName }}</h1>
 				<p class="auth-subtitle">登录后继续与团队协作，消息与进展一目了然。</p>
 				<p v-if="bootstrapRequired" class="auth-subtitle">
-					首次使用 ToneChat，请先创建管理员账号。
+					首次使用 BilinChat，请先创建管理员账号。
 				</p>
 			</div>
 
@@ -125,7 +125,7 @@ async function submit() {
 				</UiButton>
 			</form>
 
-			<p class="auth-footer">ToneChat · 团队沟通</p>
+			<p class="auth-footer">BilinChat · 团队沟通</p>
 		</div>
 	</div>
 </template>

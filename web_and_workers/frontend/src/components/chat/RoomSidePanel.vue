@@ -5,6 +5,7 @@ import MemberBadges from './MemberBadges.vue';
 import UiAvatar from '../ui/Avatar.vue';
 import UiButton from '../ui/Button.vue';
 import UiSelect from '../ui/Select.vue';
+import { confirmDialog } from '../../utils/dialog.js';
 
 const props = defineProps({
 	room: {
@@ -313,7 +314,14 @@ async function saveMyMembership() {
 }
 
 async function confirmClearHistory() {
-	if (!window.confirm('确定清空你在本会话中的聊天记录吗？仅清除你本地视角可见的历史，其他成员不受影响。')) {
+	if (
+		!(await confirmDialog({
+			title: '清空聊天记录',
+			message: '确定清空你在本会话中的聊天记录吗？仅清除你本地视角可见的历史，其他成员不受影响，此操作不可恢复。',
+			confirmText: '清空记录',
+			tone: 'danger'
+		}))
+	) {
 		return;
 	}
 	try {
@@ -536,7 +544,14 @@ async function deleteAnnouncement(item) {
 	if (!props.room || !item?.id || deletingAnnouncementId.value) {
 		return;
 	}
-	if (!window.confirm('确定删除这条群公告吗？')) {
+	if (
+		!(await confirmDialog({
+			title: '删除群公告',
+			message: '确定删除这条群公告吗？删除后所有成员将无法再看到它。',
+			confirmText: '删除公告',
+			tone: 'danger'
+		}))
+	) {
 		return;
 	}
 	deletingAnnouncementId.value = Number(item.id);

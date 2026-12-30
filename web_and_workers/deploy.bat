@@ -1,30 +1,17 @@
-REM $env:EDGECHAT_ADMIN_DISPLAY_NAME = "admin"
-REM $env:EDGECHAT_ADMIN_USERNAME = "admin"
-
 @echo off
 chcp 65001 > nul
 setlocal enabledelayedexpansion
 
-REM Credentials come from the environment (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID).
-if "%CLOUDFLARE_API_TOKEN%"=="" set "CLOUDFLARE_API_TOKEN="
-if "%CLOUDFLARE_ACCOUNT_ID%"=="" set "CLOUDFLARE_ACCOUNT_ID="
-
 echo ======================================
-echo  EdgeChat Deploy to Cloudflare
+echo  BilinChat Deploy to Cloudflare
 echo ======================================
 echo.
 
-if "%CLOUDFLARE_API_TOKEN%"=="" (
-    echo [ERROR] CLOUDFLARE_API_TOKEN not set
-    echo   set CLOUDFLARE_API_TOKEN=your_api_token
-    exit /b 1
+if not "%CLOUDFLARE_API_TOKEN%"=="" (
+    echo Using CLOUDFLARE_API_TOKEN from environment.
+) else (
+    echo CLOUDFLARE_API_TOKEN is not set, using wrangler login state.
 )
-if "%CLOUDFLARE_ACCOUNT_ID%"=="" (
-    echo [ERROR] CLOUDFLARE_ACCOUNT_ID not set
-    echo   set CLOUDFLARE_ACCOUNT_ID=your_account_id
-    exit /b 1
-)
-echo Env vars OK
 echo.
 
 echo [1/5] Installing dependencies...
@@ -48,9 +35,11 @@ echo.
 echo [4/5] D1 schema verified.
 echo.
 
-echo [4.5/5] Ensuring Realtime SFU (App + TURN + Worker secrets)...
 call node scripts/setup-sfu.mjs --ensure
-if errorlevel 1 exit /b 1
+if errorlevel 1 (
+    echo [WARN] Realtime SFU/TURN secrets were not configured; continuing deployment.
+    echo [WARN] Set CLOUDFLARE_API_TOKEN with Realtime permission and rerun this script to enable calls.
+)
 echo.
 
 echo [5/5] Deploying Worker...

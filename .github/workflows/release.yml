@@ -19,6 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Bump app version
+        shell: pwsh
+        run: pwsh -File client/tool/bump_version.ps1
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -39,12 +43,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path client/build/windows/x64/runner/Release/* -DestinationPath dist/ToneChat-Windows-x64.zip -Force
+          Compress-Archive -Path client/build/windows/x64/runner/Release/* -DestinationPath dist/BilinChat-Windows-x64.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: dist/ToneChat-Windows-x64.zip
+          path: dist/BilinChat-Windows-x64.zip
           if-no-files-found: error
 
   build-linux:
@@ -52,6 +56,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Bump app version
+        shell: pwsh
+        run: pwsh -File client/tool/bump_version.ps1
 
       - name: Install Linux build dependencies
         run: |
@@ -81,12 +89,12 @@ jobs:
       - name: Package Linux artifact
         run: |
           mkdir -p dist
-          tar -czf dist/ToneChat-Linux-x64.tar.gz -C client/build/linux/x64/release bundle
+          tar -czf dist/BilinChat-Linux-x64.tar.gz -C client/build/linux/x64/release bundle
 
       - uses: actions/upload-artifact@v4
         with:
           name: linux-x64
-          path: dist/ToneChat-Linux-x64.tar.gz
+          path: dist/BilinChat-Linux-x64.tar.gz
           if-no-files-found: error
 
   build-android:
@@ -94,6 +102,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Bump app version
+        shell: pwsh
+        run: pwsh -File client/tool/bump_version.ps1
 
       - uses: actions/setup-java@v4
         with:
@@ -119,18 +131,18 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p dist
-          cp client/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/ToneChat-Android-arm64-v8a.apk
-          cp client/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/ToneChat-Android-armeabi-v7a.apk
-          cp client/build/app/outputs/flutter-apk/app-x86_64-release.apk dist/ToneChat-Android-x86_64.apk
+          cp client/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/BilinChat-Android-arm64-v8a.apk
+          cp client/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/BilinChat-Android-armeabi-v7a.apk
+          cp client/build/app/outputs/flutter-apk/app-x86_64-release.apk dist/BilinChat-Android-x86_64.apk
           ls -lh dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-apks
           path: |
-            dist/ToneChat-Android-arm64-v8a.apk
-            dist/ToneChat-Android-armeabi-v7a.apk
-            dist/ToneChat-Android-x86_64.apk
+            dist/BilinChat-Android-arm64-v8a.apk
+            dist/BilinChat-Android-armeabi-v7a.apk
+            dist/BilinChat-Android-x86_64.apk
           if-no-files-found: error
 
   release:
@@ -138,6 +150,12 @@ jobs:
     needs: [build-windows, build-linux, build-android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Bump app version
+        shell: pwsh
+        run: pwsh -File client/tool/bump_version.ps1
+
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -161,7 +179,26 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.app-version.outputs.version }}-build.${{ github.run_number }}
-          name: ToneChat Build ${{ github.run_number }}
+          name: BilinChat Build ${{ github.run_number }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: release-assets/*
+
+      - name: Persist bumped version to main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client/pubspec.yaml
+          if git diff --cached --quiet; then
+            echo "No version change to commit"
+            exit 0
+          fi
+          VERSION=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' client/pubspec.yaml | head -n1)
+          git commit -m "chore(release): bump version to ${VERSION} [skip ci]"
+          if ! git push origin HEAD:main; then
+            git pull --rebase origin main || true
+            if ! git push origin HEAD:main; then
+              echo "::warning::Failed to push version bump to main"
+            fi
+          fi

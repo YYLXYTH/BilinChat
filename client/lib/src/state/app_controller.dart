@@ -1033,7 +1033,7 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     // The tray "quit" action may dispose the controller before the widget tree
-    // tears down (and ToneChatAppState.dispose disposes it again); keep this
+    // tears down (and BilinChatAppState.dispose disposes it again); keep this
     // idempotent so ChangeNotifier.dispose is never called twice.
     if (_disposed) return;
     _disposed = true;
@@ -1580,7 +1580,7 @@ class AppController extends ChangeNotifier {
     try {
       await PlatformBridge.instance.stopBackgroundService();
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('tonechat.bgtaskEnabled', false);
+      await prefs.setBool('bilinchat.bgtaskEnabled', false);
     } catch (_) {}
   }
 
@@ -4237,7 +4237,7 @@ class AppController extends ChangeNotifier {
     if (!Platform.isAndroid || isWindowActive) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool('tonechat.bgtaskEnabled') != true) return false;
+      if (prefs.getBool('bilinchat.bgtaskEnabled') != true) return false;
       return await PlatformBridge.instance.isBackgroundServiceRunning();
     } catch (_) {
       return false;

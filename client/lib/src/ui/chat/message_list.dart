@@ -4,7 +4,9 @@ import 'dart:ui' show FontFeature;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -68,6 +70,45 @@ String _errText(Object e, String fallback) {
   return text.isEmpty ? fallback : text;
 }
 
+/// Tracks active message multi-select states so the shell can handle the
+/// system back button and Escape without reaching into private State objects.
+class MessageSelectionRegistry {
+  MessageSelectionRegistry._();
+
+  static final Map<String, _MessageListState> _states =
+      <String, _MessageListState>{};
+
+  /// Bumped whenever the set of rooms with an active selection changes.
+  static final ValueNotifier<int> changes = ValueNotifier<int>(0);
+
+  static bool hasSelection(String roomKey) =>
+      _states[roomKey]?.hasSelection ?? false;
+
+  static bool exitSelection(String roomKey) {
+    final state = _states[roomKey];
+    if (state == null || !state.hasSelection) return false;
+    state.exitSelection();
+    return true;
+  }
+
+  static void _set(String roomKey, _MessageListState? state) {
+    final current = _states[roomKey];
+    if (identical(current, state)) return;
+    if (state == null) {
+      _states.remove(roomKey);
+    } else {
+      _states[roomKey] = state;
+    }
+    void notify() => changes.value++;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => notify());
+    } else {
+      notify();
+    }
+  }
+}
+
 /// Port of components/chat/MessageList.vue (flat v3 message scroller).
 class MessageList extends StatefulWidget {
   const MessageList({
@@ -114,6 +155,9 @@ class _MessageListState extends State<MessageList> {
   // Multi-select state (keyed by server message id).
   final Set<int> _selectedIds = <int>{};
   bool _forwardingSelection = false;
+  String? _registeredSelectionRoom;
+
+  bool get hasSelection => _selectedIds.isNotEmpty;
 
   AppController get _c => widget.controller;
   Room get _room => widget.room;
@@ -124,7 +168,6 @@ class _MessageListState extends State<MessageList> {
     super.initState();
     _scroll.addListener(_onScroll);
     _c.addListener(_onControllerChanged);
-    HardwareKeyboard.instance.addHandler(_onGlobalKeyEvent);
     final msgs = _c.activeMessages;
     _prevFirstId = _firstServerId(msgs);
     _prevLastKey = _lastKeyOf(msgs);
@@ -150,27 +193,45 @@ class _MessageListState extends State<MessageList> {
       oldWidget.controller.removeListener(_onControllerChanged);
       widget.controller.addListener(_onControllerChanged);
     }
+    if (oldWidget.room.roomKey != widget.room.roomKey) {
+      if (_registeredSelectionRoom != null) {
+        MessageSelectionRegistry._set(_registeredSelectionRoom!, null);
+        _registeredSelectionRoom = null;
+      }
+      if (_selectedIds.isNotEmpty) {
+        _selectedIds.clear();
+        _forwardingSelection = false;
+      }
+    }
   }
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onGlobalKeyEvent);
     _c.removeListener(_onControllerChanged);
     _scroll.removeListener(_onScroll);
+    if (_registeredSelectionRoom != null) {
+      MessageSelectionRegistry._set(_registeredSelectionRoom!, null);
+      _registeredSelectionRoom = null;
+    }
     _highlightTimer?.cancel();
     _readTimer?.cancel();
     _scroll.dispose();
     super.dispose();
   }
 
-  bool _onGlobalKeyEvent(KeyEvent event) {
-    if (_selectedIds.isEmpty) return false;
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape) {
-      _exitSelection();
-      return true;
+  void _syncSelectionRegistration() {
+    final key = _room.roomKey;
+    final previous = _registeredSelectionRoom;
+    if (_selectedIds.isNotEmpty) {
+      _registeredSelectionRoom = key;
+      MessageSelectionRegistry._set(key, this);
+      if (previous != null && previous != key) {
+        MessageSelectionRegistry._set(previous, null);
+      }
+    } else if (previous != null) {
+      _registeredSelectionRoom = null;
+      MessageSelectionRegistry._set(previous, null);
     }
-    return false;
   }
 
   // ---------------------------------------------------------------------------
@@ -308,12 +369,9 @@ class _MessageListState extends State<MessageList> {
       }
       return;
     }
-    Future<void>.delayed(
-      Duration(milliseconds: attempt == 0 ? 120 : 140),
-      () {
-        if (mounted) _scrollToHighlight(targetId, attempt + 1);
-      },
-    );
+    Future<void>.delayed(Duration(milliseconds: attempt == 0 ? 120 : 140), () {
+      if (mounted) _scrollToHighlight(targetId, attempt + 1);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -340,7 +398,8 @@ class _MessageListState extends State<MessageList> {
     final snapshot = _restore;
     final olderAdded = snapshot != null && firstId > 0 && firstId < prevFirstId;
     final lastMsg = msgs.isNotEmpty ? msgs.last : null;
-    final ownNew = lastMsg != null &&
+    final ownNew =
+        lastMsg != null &&
         (lastMsg.id <= 0 ||
             (lastMsg.clientMsgId != null &&
                 lastMsg.status != MessageSendStatus.sent));
@@ -352,6 +411,7 @@ class _MessageListState extends State<MessageList> {
     };
     _msgKeys.removeWhere((id, _) => !ids.contains(id));
     _selectedIds.removeWhere((id) => !ids.contains(id));
+    _syncSelectionRegistration();
 
     _prevFirstId = firstId;
     _prevLastKey = lastKey;
@@ -483,12 +543,7 @@ class _MessageListState extends State<MessageList> {
   }
 
   Future<void> _openFile(Attachment att) async {
-    await saveAttachmentWithDialog(
-      context,
-      _c,
-      att,
-      onToast: widget.onToast,
-    );
+    await saveAttachmentWithDialog(context, _c, att, onToast: widget.onToast);
   }
 
   // ---------------------------------------------------------------------------
@@ -501,21 +556,23 @@ class _MessageListState extends State<MessageList> {
     final c = FlatColors.of(context);
     final hasText = m.content.trim().isNotEmpty;
     final att = m.attachment;
-    final canShare = hasText ||
-        (att != null && _attachmentUrl(_c, att).isNotEmpty);
+    final canShare =
+        hasText || (att != null && _attachmentUrl(_c, att).isNotEmpty);
     final canForward = m.id > 0 && m.status == MessageSendStatus.sent;
     final selfId = _c.session?.userId ?? -1;
     final isOwn = m.sender.id == selfId;
-    final privileged = _room.canModerate ||
+    final privileged =
+        _room.canModerate ||
         _room.canManage ||
         _room.myRole == 'owner' ||
         _room.myRole == 'admin' ||
         (_c.session?.isAdmin ?? false);
     final created = DateTime.tryParse(m.createdAt)?.toUtc();
-    final withinTwoMinutes = created == null ||
-        DateTime.now().toUtc().difference(created) <= const Duration(minutes: 2);
-    final canRecall =
-        canForward && (privileged || (isOwn && withinTwoMinutes));
+    final withinTwoMinutes =
+        created == null ||
+        DateTime.now().toUtc().difference(created) <=
+            const Duration(minutes: 2);
+    final canRecall = canForward && (privileged || (isOwn && withinTwoMinutes));
     final action = await showMenu<_MsgMenuAction>(
       context: context,
       position: RelativeRect.fromRect(
@@ -663,10 +720,7 @@ class _MessageListState extends State<MessageList> {
         children: [
           Icon(icon, size: 16, color: enabled ? c.textSecondary : fg),
           const SizedBox(width: 9),
-          Text(
-            label,
-            style: TextStyle(fontSize: 13, height: 1.3, color: fg),
-          ),
+          Text(label, style: TextStyle(fontSize: 13, height: 1.3, color: fg)),
         ],
       ),
     );
@@ -677,11 +731,7 @@ class _MessageListState extends State<MessageList> {
       widget.onToast?.call('消息尚未发送完成，无法转发');
       return;
     }
-    final target = await ForwardTargetDialog.show(
-      context,
-      _c,
-      title: '转发到',
-    );
+    final target = await ForwardTargetDialog.show(context, _c, title: '转发到');
     if (!mounted || target == null) return;
     try {
       await _c.forwardMessage(m, target);
@@ -717,7 +767,7 @@ class _MessageListState extends State<MessageList> {
     try {
       await _c.forwardMessages(selected, target);
       if (!mounted) return;
-      _exitSelection();
+      exitSelection();
       widget.onToast?.call('已转发到 ${target.displayTitle}');
     } catch (e) {
       if (!mounted) return;
@@ -730,6 +780,7 @@ class _MessageListState extends State<MessageList> {
   void _enterSelection(Message m) {
     if (m.id <= 0) return;
     setState(() => _selectedIds.add(m.id));
+    _syncSelectionRegistration();
   }
 
   void _toggleSelect(Message m) {
@@ -737,15 +788,18 @@ class _MessageListState extends State<MessageList> {
     setState(() {
       if (!_selectedIds.remove(m.id)) _selectedIds.add(m.id);
     });
+    _syncSelectionRegistration();
   }
 
-  void _exitSelection() {
+  void exitSelection() {
     if (_selectedIds.isEmpty) return;
     if (mounted) {
       setState(() => _selectedIds.clear());
     } else {
       _selectedIds.clear();
     }
+    _forwardingSelection = false;
+    _syncSelectionRegistration();
   }
 
   Future<void> _handleQuoteTap(MessageQuote quote) async {
@@ -808,13 +862,16 @@ class _MessageListState extends State<MessageList> {
           ? 'unknown'
           : '${created.year}-${created.month}-${created.day}';
       if (day != prevDay) {
-        result.add(_RowItem.date(day: day, label: formatDateLabel(m.createdAt)));
+        result.add(
+          _RowItem.date(day: day, label: formatDateLabel(m.createdAt)),
+        );
         prevDay = day;
         prevSenderId = null;
         prevCreatedAt = 0;
       }
       final senderId = m.sender.id;
-      final first = senderId != prevSenderId ||
+      final first =
+          senderId != prevSenderId ||
           created == null ||
           prevCreatedAt == 0 ||
           createdTime - prevCreatedAt > _groupGapMs ||
@@ -859,8 +916,7 @@ class _MessageListState extends State<MessageList> {
         final compact = width < 640;
         final innerPad = compact ? 12.0 : 20.0;
         final avatarGap = compact ? 8.0 : 10.0;
-        final bodyFraction =
-            width < 520 ? 0.90 : (width < 760 ? 0.82 : 0.74);
+        final bodyFraction = width < 520 ? 0.90 : (width < 760 ? 0.82 : 0.74);
         final touchMode = compact;
         final innerWidth = math.max(0.0, width - innerPad * 2);
         final bodyCap = math.max(80.0, innerWidth - 32.0 - avatarGap - 36.0);
@@ -924,16 +980,17 @@ class _MessageListState extends State<MessageList> {
                 final m = row.message!;
                 final own = row.own;
                 final member = memberById[m.sender.id];
-                final imageUrl = m.attachment != null &&
+                final imageUrl =
+                    m.attachment != null &&
                         m.attachment!.type.toLowerCase().startsWith('image/')
                     ? _attachmentUrl(controller, m.attachment!)
                     : '';
-                final failedImage = m.attachment != null &&
+                final failedImage =
+                    m.attachment != null &&
                     _failedImages.contains(
                       '${m.id}:${m.attachment!.key}:${m.attachment!.url}',
                     );
-                final renderAsImage =
-                    imageUrl.isNotEmpty && !failedImage;
+                final renderAsImage = imageUrl.isNotEmpty && !failedImage;
                 final selected = m.id > 0 && _selectedIds.contains(m.id);
                 child = _MessageRowView(
                   key: _keyFor(m),
@@ -953,8 +1010,7 @@ class _MessageListState extends State<MessageList> {
                   selectionMode: selectionMode,
                   selected: selected,
                   onToggleSelect: () => _toggleSelect(m),
-                  onContextMenu: (pos) =>
-                      unawaited(_showMessageMenu(m, pos)),
+                  onContextMenu: (pos) => unawaited(_showMessageMenu(m, pos)),
                   onImageError: () => _markImageFailed(m),
                   onOpenImage: _openImage,
                   onOpenFile: _openFile,
@@ -979,7 +1035,10 @@ class _MessageListState extends State<MessageList> {
         return Stack(
           children: [
             Positioned.fill(child: scroller),
-            if (!_nearBottom && msgs.isNotEmpty && highlightId <= 0 && !selectionMode)
+            if (!_nearBottom &&
+                msgs.isNotEmpty &&
+                highlightId <= 0 &&
+                !selectionMode)
               Positioned(
                 right: compact ? 12 : 20,
                 bottom: compact ? 10 : 14,
@@ -1008,7 +1067,7 @@ class _MessageListState extends State<MessageList> {
                         count: selectedCount,
                         busy: _forwardingSelection,
                         onForward: () => unawaited(_forwardSelected()),
-                        onCancel: _exitSelection,
+                        onCancel: exitSelection,
                       ),
                     ),
                   ),
@@ -1051,8 +1110,7 @@ class _RowItem {
     required Message message,
     required bool own,
     required bool first,
-  }) =>
-      _RowItem._(isDate: false, message: message, own: own, first: first);
+  }) => _RowItem._(isDate: false, message: message, own: own, first: first);
 
   final bool isDate;
   final String dateLabel;
@@ -1148,11 +1206,11 @@ class _LoadOlderButton extends StatelessWidget {
         builder: (context, hover) => Opacity(
           opacity: loading ? 0.75 : 1,
           child: Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 15),
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
             decoration: BoxDecoration(
               color: hover ? c.bgHover : c.bgSurface,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(22),
               border: Border.all(color: hover ? c.borderStrong : c.border),
             ),
             child: Row(
@@ -1202,11 +1260,11 @@ class _JumpToBottomButton extends StatelessWidget {
         message: '回到最新消息',
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
             color: hover ? c.bgHover : c.bgElevated,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(color: c.border),
             boxShadow: [
               BoxShadow(
@@ -1219,8 +1277,11 @@ class _JumpToBottomButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.keyboard_arrow_down_rounded,
-                  size: 17, color: c.accent),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 17,
+                color: c.accent,
+              ),
               const SizedBox(width: 4),
               Text(
                 '回到底部',
@@ -1259,8 +1320,11 @@ class _EmptyMessages extends StatelessWidget {
               border: Border.all(color: c.borderSubtle),
             ),
             alignment: Alignment.center,
-            child: Icon(Icons.chat_bubble_outline_rounded,
-                size: 28, color: c.accent),
+            child: Icon(
+              Icons.chat_bubble_outline_rounded,
+              size: 28,
+              color: c.accent,
+            ),
           ),
           const SizedBox(height: 13),
           Text(
@@ -1275,11 +1339,7 @@ class _EmptyMessages extends StatelessWidget {
           Text(
             '发送第一条消息，开始这段对话。',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.6,
-              color: c.textMuted,
-            ),
+            style: TextStyle(fontSize: 13, height: 1.6, color: c.textMuted),
           ),
         ],
       ),
@@ -1299,8 +1359,7 @@ class _MentionText extends StatelessWidget {
     required this.accent,
   });
 
-  static final RegExp _pattern =
-      RegExp(r'@全体成员|@[^\s@，。！？、,!?：:；;（）()]+');
+  static final RegExp _pattern = RegExp(r'@全体成员|@[^\s@，。！？、,!?：:；;（）()]+');
 
   final String content;
   final bool own;
@@ -1323,29 +1382,28 @@ class _MentionText extends StatelessWidget {
       }
       final token = match.group(0)!;
       final all = token == '@全体成员';
-      spans.add(TextSpan(
-        text: token,
-        style: own
-            ? TextStyle(
-                color: Colors.white,
-                fontWeight: all ? FontWeight.w700 : FontWeight.w600,
-                decoration: TextDecoration.underline,
-                decorationColor: Colors.white,
-              )
-            : TextStyle(
-                color: accent,
-                fontWeight: all ? FontWeight.w700 : FontWeight.w600,
-              ),
-      ));
+      spans.add(
+        TextSpan(
+          text: token,
+          style: own
+              ? TextStyle(
+                  color: Colors.white,
+                  fontWeight: all ? FontWeight.w700 : FontWeight.w600,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.white,
+                )
+              : TextStyle(
+                  color: accent,
+                  fontWeight: all ? FontWeight.w700 : FontWeight.w600,
+                ),
+        ),
+      );
       last = match.end;
     }
     if (last < content.length) {
       spans.add(TextSpan(text: content.substring(last)));
     }
-    return Text.rich(
-      TextSpan(style: base, children: spans),
-      softWrap: true,
-    );
+    return Text.rich(TextSpan(style: base, children: spans), softWrap: true);
   }
 }
 
@@ -1536,12 +1594,41 @@ class _MessageRowView extends StatefulWidget {
 class _MessageRowViewState extends State<_MessageRowView> {
   bool _hovered = false;
   late final bool _playEntrance;
+  int? _secondaryPointer;
+  Offset _secondaryDown = Offset.zero;
+
+  bool get _isDesktop =>
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  void _onPointerDown(PointerDownEvent e) {
+    if ((e.buttons & kSecondaryMouseButton) != 0) {
+      _secondaryPointer = e.pointer;
+      _secondaryDown = e.position;
+    }
+  }
+
+  void _onPointerUp(PointerUpEvent e) {
+    if (_secondaryPointer != e.pointer) return;
+    _secondaryPointer = null;
+    if ((e.position - _secondaryDown).distance <= 8) {
+      final box = context.findRenderObject() as RenderBox?;
+      final global = box?.localToGlobal(e.localPosition) ?? e.position;
+      widget.onContextMenu(global);
+    }
+  }
+
+  void _onPointerCancel(PointerCancelEvent e) {
+    if (_secondaryPointer == e.pointer) _secondaryPointer = null;
+  }
 
   @override
   void initState() {
     super.initState();
     final created = DateTime.tryParse(widget.message.createdAt)?.toLocal();
-    final recent = created != null &&
+    final recent =
+        created != null &&
         DateTime.now().difference(created).inSeconds.abs() < 30;
     final disableAnim = MediaQuery.disableAnimationsOf(context);
     _playEntrance = recent && !disableAnim;
@@ -1583,11 +1670,12 @@ class _MessageRowViewState extends State<_MessageRowView> {
     final hasText = _m.content.isNotEmpty;
     final isMedia = widget.renderAsImage;
 
-    final src = _absUrl(widget.controller, own
+    final rawAvatar = _m.sender.avatarUrl.isNotEmpty
         ? _m.sender.avatarUrl
-        : _m.sender.avatarUrl);
+        : (widget.member?.avatarUrl ?? '');
+    final src = _absUrl(widget.controller, rawAvatar);
     final avatar = UiAvatar(
-      fallback: own ? _displayName() : (_displayName().isEmpty ? '?' : _displayName()),
+      fallback: _displayName(),
       src: src,
       width: 32,
       height: 32,
@@ -1628,8 +1716,8 @@ class _MessageRowViewState extends State<_MessageRowView> {
                 color: widget.highlighted
                     ? c.accent
                     : (failed
-                        ? c.danger
-                        : (widget.first ? c.border : c.borderSubtle)),
+                          ? c.danger
+                          : (widget.first ? c.border : c.borderSubtle)),
               ),
         boxShadow: [
           if (widget.highlighted)
@@ -1694,17 +1782,16 @@ class _MessageRowViewState extends State<_MessageRowView> {
               style: TextStyle(
                 fontSize: 12,
                 height: 1.4,
-                color: own
-                    ? Colors.white.withValues(alpha: 0.75)
-                    : c.textMuted,
+                color: own ? Colors.white.withValues(alpha: 0.75) : c.textMuted,
               ),
             ),
         ],
       ),
     );
 
-    final bubbleSurface =
-        pending ? Opacity(opacity: 0.72, child: bubble) : bubble;
+    final bubbleSurface = pending
+        ? Opacity(opacity: 0.72, child: bubble)
+        : bubble;
     final bubbleLine = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -1715,8 +1802,9 @@ class _MessageRowViewState extends State<_MessageRowView> {
       constraints: BoxConstraints(maxWidth: widget.bodyMax),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment:
-            own ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        crossAxisAlignment: own
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
         children: [
           _buildMeta(c),
           const SizedBox(height: 4),
@@ -1734,46 +1822,54 @@ class _MessageRowViewState extends State<_MessageRowView> {
       onExit: (_) {
         if (_hovered) setState(() => _hovered = false);
       },
-      child: GestureDetector(
+      child: Listener(
         behavior: HitTestBehavior.translucent,
-        onSecondaryTapDown: (d) => widget.onContextMenu(d.globalPosition),
-        onLongPressStart: (d) {
-          if (defaultTargetPlatform == TargetPlatform.android) {
-            unawaited(HapticFeedback.mediumImpact());
-          }
-          widget.onContextMenu(d.globalPosition);
-        },
-        onTap: widget.selectionMode ? widget.onToggleSelect : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
-          padding: EdgeInsets.only(top: widget.first ? 10 : 0, bottom: 1),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? c.accentSoft.withValues(alpha: 0.55)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            mainAxisAlignment:
-                own ? MainAxisAlignment.end : MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.selectionMode) ...[
-                _SelectionCheckbox(
-                  selected: widget.selected,
-                  enabled: _m.id > 0,
-                  onTap: widget.onToggleSelect,
-                ),
-                const SizedBox(width: 8),
+        onPointerDown: _onPointerDown,
+        onPointerUp: _onPointerUp,
+        onPointerCancel: _onPointerCancel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPressStart: _isDesktop
+              ? null
+              : (d) {
+                  if (defaultTargetPlatform == TargetPlatform.android) {
+                    unawaited(HapticFeedback.mediumImpact());
+                  }
+                  widget.onContextMenu(d.globalPosition);
+                },
+          onTap: widget.selectionMode ? widget.onToggleSelect : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+            padding: EdgeInsets.only(top: widget.first ? 10 : 0, bottom: 1),
+            decoration: BoxDecoration(
+              color: widget.selected
+                  ? c.accentSoft.withValues(alpha: 0.55)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: own
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.selectionMode) ...[
+                  _SelectionCheckbox(
+                    selected: widget.selected,
+                    enabled: _m.id > 0,
+                    onTap: widget.onToggleSelect,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (!own) ...[
+                  Opacity(opacity: widget.first ? 1 : 0, child: avatar),
+                  SizedBox(width: widget.avatarGap),
+                ],
+                body,
+                if (own) ...[SizedBox(width: widget.avatarGap), avatar],
               ],
-              if (!own) ...[
-                Opacity(opacity: widget.first ? 1 : 0, child: avatar),
-                SizedBox(width: widget.avatarGap),
-              ],
-              body,
-              if (own) ...[SizedBox(width: widget.avatarGap), avatar],
-            ],
+            ),
           ),
         ),
       ),
@@ -1785,7 +1881,10 @@ class _MessageRowViewState extends State<_MessageRowView> {
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t.clamp(0.0, 1.0),
-        child: Transform.translate(offset: Offset(0, 8 * (1 - t)), child: child),
+        child: Transform.translate(
+          offset: Offset(0, 8 * (1 - t)),
+          child: child,
+        ),
       ),
       child: rowWidget,
     );
@@ -1847,7 +1946,11 @@ class _MessageRowViewState extends State<_MessageRowView> {
     final avail = math.max(80.0, widget.bodyMax - 8);
     final maxW = math.min(280.0, avail);
 
-    Widget loading(BuildContext context, Widget child, ImageChunkEvent? progress) {
+    Widget loading(
+      BuildContext context,
+      Widget child,
+      ImageChunkEvent? progress,
+    ) {
       if (progress == null) return child;
       return Container(
         color: c.bgInput,
@@ -1867,7 +1970,6 @@ class _MessageRowViewState extends State<_MessageRowView> {
       return const SizedBox.shrink();
     }
 
-    final dpr = MediaQuery.devicePixelRatioOf(context);
     Widget image;
     if (w > 0 && h > 0) {
       final scale = math.min(
@@ -1882,8 +1984,8 @@ class _MessageRowViewState extends State<_MessageRowView> {
         child: Image.network(
           url,
           headers: headers,
-          cacheWidth: math.max(1, (dw * dpr).round()),
           fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
           loadingBuilder: loading,
           errorBuilder: error,
         ),
@@ -1899,8 +2001,8 @@ class _MessageRowViewState extends State<_MessageRowView> {
         child: Image.network(
           url,
           headers: headers,
-          cacheWidth: math.max(1, (maxW * dpr).round()),
           fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
           loadingBuilder: loading,
           errorBuilder: error,
         ),
@@ -1944,8 +2046,7 @@ class _MessageRowViewState extends State<_MessageRowView> {
             builder: (context, hover) => Tooltip(
               message: '重新发送',
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: hover ? c.bgHover : Colors.transparent,
                   borderRadius: BorderRadius.circular(6),
@@ -1968,8 +2069,7 @@ class _MessageRowViewState extends State<_MessageRowView> {
             builder: (context, hover) => Tooltip(
               message: '丢弃这条未发送的消息',
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: hover ? c.bgHover : Colors.transparent,
                   borderRadius: BorderRadius.circular(6),
@@ -2038,27 +2138,17 @@ class _QuoteBlock extends StatelessWidget {
     final recalled = quote.recalled;
     final accent = recalled
         ? (own
-            ? Colors.white.withValues(alpha: 0.35)
-            : c.textMuted.withValues(alpha: 0.55))
+              ? Colors.white.withValues(alpha: 0.35)
+              : c.textMuted.withValues(alpha: 0.55))
         : (own ? Colors.white.withValues(alpha: 0.85) : c.accent);
     final nameColor = recalled
-        ? (own
-            ? Colors.white.withValues(alpha: 0.6)
-            : c.textMuted)
+        ? (own ? Colors.white.withValues(alpha: 0.6) : c.textMuted)
         : (own ? Colors.white : c.accent);
     final textColor = recalled
-        ? (own
-            ? Colors.white.withValues(alpha: 0.55)
-            : c.textMuted)
-        : (own
-            ? Colors.white.withValues(alpha: 0.86)
-            : c.textSecondary);
-    final snippet = recalled
-        ? MessageQuote.recalledPlaceholder
-        : quote.snippet;
-    final name = quote.senderName.trim().isEmpty
-        ? ''
-        : quote.senderName.trim();
+        ? (own ? Colors.white.withValues(alpha: 0.55) : c.textMuted)
+        : (own ? Colors.white.withValues(alpha: 0.86) : c.textSecondary);
+    final snippet = recalled ? MessageQuote.recalledPlaceholder : quote.snippet;
+    final name = quote.senderName.trim().isEmpty ? '' : quote.senderName.trim();
     return _HoverTap(
       onTap: recalled ? null : onTap,
       builder: (context, hover) => ClipRRect(
@@ -2136,8 +2226,7 @@ class _ForwardCard extends StatelessWidget {
     final preview = items.take(4).toList(growable: false);
     final title = quote.title.trim().isEmpty ? '聊天记录' : quote.title.trim();
     final fg = own ? Colors.white : c.textPrimary;
-    final sub =
-        own ? Colors.white.withValues(alpha: 0.84) : c.textSecondary;
+    final sub = own ? Colors.white.withValues(alpha: 0.84) : c.textSecondary;
     final accent = own ? Colors.white : c.accent;
     return _HoverTap(
       onTap: onTap,
@@ -2189,11 +2278,7 @@ class _ForwardCard extends StatelessWidget {
                       '${item.senderName.trim().isEmpty ? '成员' : item.senderName.trim()}: ${item.preview}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.45,
-                        color: sub,
-                      ),
+                      style: TextStyle(fontSize: 12, height: 1.45, color: sub),
                     ),
                   ),
               ] else ...[
@@ -2281,6 +2366,7 @@ class _SelectionBar extends StatelessWidget {
             label: busy ? '转发中…' : '转发',
             icon: Icons.shortcut_rounded,
             size: UiButtonSize.small,
+            height: 44,
             loading: busy,
             onPressed: busy || count == 0 ? null : onForward,
           ),
@@ -2289,6 +2375,7 @@ class _SelectionBar extends StatelessWidget {
             label: '取消',
             variant: UiButtonVariant.secondary,
             size: UiButtonSize.small,
+            height: 44,
             onPressed: onCancel,
           ),
         ],
@@ -2316,26 +2403,33 @@ class _SelectionCheckbox extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? onTap : null,
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              color: selected ? c.accentFill : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: selected
-                    ? c.accentFill
-                    : (enabled ? c.borderStrong : c.borderSubtle),
-                width: 1.5,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeOut,
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: selected ? c.accentFill : Colors.transparent,
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(
+                  color: selected
+                      ? c.accentFill
+                      : (enabled ? c.borderStrong : c.borderSubtle),
+                  width: 1.5,
+                ),
               ),
+              child: selected
+                  ? const Icon(
+                      Icons.check_rounded,
+                      size: 17,
+                      color: Colors.white,
+                    )
+                  : null,
             ),
-            child: selected
-                ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
-                : null,
           ),
         ),
       ),
@@ -2389,9 +2483,7 @@ class _ForwardDetailDialog extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        items.isEmpty
-                            ? title
-                            : '$title（${items.length} 条）',
+                        items.isEmpty ? title : '$title（${items.length} 条）',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -2461,8 +2553,7 @@ class _ForwardDetailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
-    final name =
-        item.senderName.trim().isEmpty ? '成员' : item.senderName.trim();
+    final name = item.senderName.trim().isEmpty ? '成员' : item.senderName.trim();
     final att = item.attachment;
     final rawTime = item.createdAt.trim();
     final time = rawTime.isEmpty ? '' : formatFullTime(rawTime);
@@ -2503,11 +2594,7 @@ class _ForwardDetailItem extends StatelessWidget {
           const SizedBox(height: 4),
           SelectableText(
             item.content,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.55,
-              color: c.textPrimary,
-            ),
+            style: TextStyle(fontSize: 14, height: 1.55, color: c.textPrimary),
           ),
         ],
         if (att != null) ...[

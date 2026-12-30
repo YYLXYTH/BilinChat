@@ -1,5 +1,5 @@
-name: tonechat_client
-description: ToneChat native Flutter client for Windows, Android and Linux.
+name: bilin_chat
+description: BilinChat native Flutter client for Windows, Android and Linux.
 publish_to: 'none'
 version: 1.0.0+1
 

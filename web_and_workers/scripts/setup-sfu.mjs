@@ -7,7 +7,7 @@
  *      将 uid → REALTIME_SFU_APP_ID、创建时返回的 secret → REALTIME_SFU_BEARER_TOKEN；
  *   4. 默认同时创建或复用 TURN Key（POST/GET /accounts/{id}/realtime/turn_keys，--no-turn 可关闭），
  *      将 uid → REALTIME_TURN_KEY_ID、secret → REALTIME_TURN_KEY_SECRET；
- *   5. 通过 `wrangler secret put <NAME>`（stdin 传入值，cwd=web_and_workers）写入 Worker cfchat。
+ *   5. 通过 `wrangler secret put <NAME>`（stdin 传入值，cwd=web_and_workers）写入 Worker bilinchat。
  *
  * 注意：SFU App Secret 与 TURN Key Secret 仅在创建（或 SFU rotate）时返回，无法事后查询。
  * 复用已有 App/Key 时若无法取得 secret，脚本不会覆盖对应的 Worker secret，并会给出提示。
@@ -15,7 +15,7 @@
  * 用法：
  *   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/setup-sfu.mjs
  * 可选参数：
- *   --app-name <name>   SFU 应用名称（默认 tonechat，也可用环境变量 REALTIME_SFU_APP_NAME）
+ *   --app-name <name>   SFU 应用名称（默认 bilinchat，也可用环境变量 REALTIME_SFU_APP_NAME）
  *   --with-turn         同时配置 TURN Key（默认开启）
  *   --no-turn           不配置 TURN Key
  *   --skip-secrets      只创建/查询应用，不执行 wrangler secret put
@@ -35,8 +35,8 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(scriptDir, '..');
 const API = 'https://api.cloudflare.com/client/v4';
-const WORKER_NAME = 'cfchat';
-const APP_NAME_DEFAULT = 'tonechat';
+const WORKER_NAME = 'bilinchat';
+const APP_NAME_DEFAULT = 'bilinchat';
 
 const args = process.argv.slice(2);
 const ensureMode = !args.includes('--no-ensure');

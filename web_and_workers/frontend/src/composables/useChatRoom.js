@@ -10,6 +10,7 @@ import {
 	pruneMessagesBefore,
 	saveRoomMessages,
 } from "../local-cache.js";
+import { confirmDialog } from "../utils/dialog.js";
 import { checkUploadFile } from "../utils/uploadRules.js";
 import { pendingSendBlockReason, planComposerSend } from "../utils/sendPlan.js";
 
@@ -259,7 +260,7 @@ export function useChatRoom({
 	const drafts = new Map();
 	let draftRoomKey = "";
 	let draftPersistTimer = null;
-	const draftStorageKey = `tonechat.drafts.${Number(session.value?.userId || 0) || "guest"}`;
+	const draftStorageKey = `bilinchat.drafts.${Number(session.value?.userId || 0) || "guest"}`;
 
 	function readStoredDrafts() {
 		try {
@@ -1085,7 +1086,14 @@ export function useChatRoom({
 		if (!activeRoom.value || activeRoom.value.kind === "dm") {
 			return;
 		}
-		if (!window.confirm(`确定将 ${member.displayName} 移出群组吗？`)) {
+		if (
+			!(await confirmDialog({
+				title: "移出成员",
+				message: `确定将 ${member.displayName} 移出群组吗？`,
+				confirmText: "移出群组",
+				tone: "danger",
+			}))
+		) {
 			return;
 		}
 		try {
@@ -1107,7 +1115,14 @@ export function useChatRoom({
 		if (!activeRoom.value || activeRoom.value.kind === "dm") {
 			return;
 		}
-		if (!window.confirm(`确定删除群组「${activeRoom.value.name}」吗？此操作不可恢复。`)) {
+		if (
+			!(await confirmDialog({
+				title: "删除群组",
+				message: `确定删除群组「${activeRoom.value.name}」吗？此操作不可恢复。`,
+				confirmText: "删除群组",
+				tone: "danger",
+			}))
+		) {
 			return;
 		}
 		try {
@@ -1216,7 +1231,14 @@ export function useChatRoom({
 		if (!activeRoom.value || activeRoom.value.kind === "dm") {
 			return false;
 		}
-		if (!window.confirm(`确定退出群组「${activeRoom.value.name}」吗？`)) {
+		if (
+			!(await confirmDialog({
+				title: "退出群组",
+				message: `确定退出群组「${activeRoom.value.name}」吗？退出后将不再接收该群消息。`,
+				confirmText: "退出群组",
+				tone: "danger",
+			}))
+		) {
 			return false;
 		}
 		error.value = "";
@@ -1247,7 +1269,14 @@ export function useChatRoom({
 			return false;
 		}
 		const target = groupMembers.value.find((item) => Number(item.id) === Number(userId));
-		if (!window.confirm(`确定将群主转让给「${target?.displayName || userId}」吗？`)) {
+		if (
+			!(await confirmDialog({
+				title: "转让群主",
+				message: `确定将群主转让给「${target?.displayName || userId}」吗？转让后你将不再拥有群主权限。`,
+				confirmText: "转让群主",
+				tone: "danger",
+			}))
+		) {
 			return false;
 		}
 		try {

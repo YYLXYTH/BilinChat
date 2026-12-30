@@ -1,6 +1,6 @@
 # WebSocket auth handoff
 
-ToneChat validates WebSocket sessions in the Worker before forwarding the upgrade
+BilinChat validates WebSocket sessions in the Worker before forwarding the upgrade
 request to the `ChannelRoom` or `UserInbox` Durable Object.
 
 ## Token transport
@@ -20,12 +20,12 @@ request to the `ChannelRoom` or `UserInbox` Durable Object.
    attaches `tokenHash` (SHA-256 hex of the token) and `sessionVersion` to the session.
 3. The Worker forwards the upgrade request to the Durable Object and overwrites
    internal headers (clients cannot spoof these because the Worker replaces them):
-   - `x-cfchat-internal-auth` (`worker-verified`)
-   - `x-cfchat-verified-user-id`
-   - `x-cfchat-verified-is-admin`
-   - `x-cfchat-verified-at`
-   - `x-cfchat-verified-token-hash`
-   - `x-cfchat-verified-session-version`
+   - `x-bilinchat-internal-auth` (`worker-verified`)
+   - `x-bilinchat-verified-user-id`
+   - `x-bilinchat-verified-is-admin`
+   - `x-bilinchat-verified-at`
+   - `x-bilinchat-verified-token-hash`
+   - `x-bilinchat-verified-session-version`
 4. `ChannelRoom` / `UserInbox` store `{ deviceId, tokenHash, sessionVersion }` in
    the WebSocket hibernation attachment (`serializeAttachment`).
 

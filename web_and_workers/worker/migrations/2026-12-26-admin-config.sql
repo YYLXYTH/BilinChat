@@ -3,7 +3,7 @@
 -- (INSERT OR IGNORE; the migration runner skips ADD COLUMN when it already exists).
 
 INSERT OR IGNORE INTO site_settings (setting_key, setting_value) VALUES
-  ('site_name', 'ToneChat'),
+  ('site_name', 'BilinChat'),
   ('site_icon_url', ''),
   ('allow_public_register', 'false'),
   ('max_message_length', '4000'),

@@ -6,6 +6,7 @@ import store from '../store.js';
 import UiAvatar from '../components/ui/Avatar.vue';
 import UiBadge from '../components/ui/Badge.vue';
 import UiButton from '../components/ui/Button.vue';
+import { confirmDialog } from '../utils/dialog.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -130,7 +131,15 @@ async function loadNewer() {
 }
 
 async function deleteMessage(message) {
-  if (!message?.id || !window.confirm(`确认删除消息 #${message.id} 吗？所有成员端会实时收到撤回通知。`)) {
+  if (
+    !message?.id ||
+    !(await confirmDialog({
+      title: '删除消息',
+      message: `确认删除消息 #${message.id} 吗？所有成员端会实时收到撤回通知，此操作不可恢复。`,
+      confirmText: '删除消息',
+      tone: 'danger'
+    }))
+  ) {
     return;
   }
   error.value = '';

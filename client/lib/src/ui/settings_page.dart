@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -47,6 +48,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _passwordBusy = false;
   bool _pushBusy = false;
   bool _updateChecking = false;
+  bool _logoutBusy = false;
   bool _bgEnabled = false;
   bool _bgBusy = false;
   bool _serviceRunning = false;
@@ -96,7 +98,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     final running = results[0] as bool;
     setState(() {
-      _bgEnabled = (prefs.getBool('tonechat.bgtaskEnabled') ?? false) || running;
+      _bgEnabled = (prefs.getBool('bilinchat.bgtaskEnabled') ?? false) || running;
       _serviceRunning = running;
       _ignoringBattery = results[1] as bool;
       _manufacturer = results[2] as String;
@@ -112,11 +114,122 @@ class _SettingsPageState extends State<SettingsPage> {
     super.dispose();
   }
 
-  void _snack(String text) {
+  void _snack(String text, {SnackBarAction? action}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(SnackBar(content: Text(text), action: action));
+  }
+
+  String get _siteName {
+    final raw = widget.controller.site.siteName.trim();
+    return raw.isEmpty ? 'BilinChat' : raw;
+  }
+
+  Future<void> _showUpdateDialog(
+    String latest,
+    String currentVersion,
+    String releaseUrl,
+  ) async {
+    var busy = false;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setLocal) {
+          Future<void> openDownload() async {
+            if (busy) return;
+            if (releaseUrl.isEmpty) {
+              setLocal(() => error = '未获取到下载链接，请稍后重试检查更新。');
+              return;
+            }
+            setLocal(() {
+              busy = true;
+              error = null;
+            });
+            var ok = false;
+            try {
+              ok = await launchUrl(
+                Uri.parse(releaseUrl),
+                mode: LaunchMode.externalApplication,
+              );
+            } catch (_) {
+              ok = false;
+            }
+            if (!ok) {
+              setLocal(() {
+                busy = false;
+                error = '打开下载页失败，请检查系统浏览器后重试，或复制下载链接手动打开。';
+              });
+            } else {
+              setLocal(() {
+                busy = false;
+                error = null;
+              });
+            }
+          }
+
+          Future<void> copyLink() async {
+            try {
+              await Clipboard.setData(ClipboardData(text: releaseUrl));
+              if (!dialogContext.mounted) return;
+              setLocal(() => error = '下载链接已复制到剪贴板。');
+            } catch (_) {
+              if (!dialogContext.mounted) return;
+              setLocal(() => error = '复制失败，请手动复制：$releaseUrl');
+            }
+          }
+
+          return AlertDialog(
+            scrollable: true,
+            title: Text('发现新版本 v$latest'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('当前版本 v$currentVersion，最新版本 v$latest。'),
+                if (releaseUrl.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SelectableText(
+                    releaseUrl,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: FlatColors.of(dialogContext).danger,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                child: const Text('稍后再说'),
+              ),
+              if (releaseUrl.isNotEmpty)
+                TextButton(
+                  onPressed: busy ? null : copyLink,
+                  child: const Text('复制链接'),
+                ),
+              FilledButton(
+                onPressed: busy ? null : openDownload,
+                child: Text(
+                  busy
+                      ? '正在打开…'
+                      : (error != null && releaseUrl.isNotEmpty ? '重试' : '前往下载'),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   List<int>? _parseSemver(String version) {
@@ -147,10 +260,10 @@ class _SettingsPageState extends State<SettingsPage> {
       final info = await PackageInfo.fromPlatform();
       final response = await http.get(
         Uri.parse(
-          'https://api.github.com/repos/YYLXYTH/ToneChat/releases/latest',
+          'https://api.github.com/repos/YYLXYTH/BilinChat/releases/latest',
         ),
         headers: {
-          'User-Agent': 'ToneChat/${info.version}',
+          'User-Agent': 'BilinChat/${info.version}',
           'Accept': 'application/vnd.github+json',
         },
       ).timeout(const Duration(seconds: 8));
@@ -167,36 +280,12 @@ class _SettingsPageState extends State<SettingsPage> {
         return;
       }
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text('发现新版本 v$latest'),
-          content: Text('当前版本 v${info.version}，最新版本 v$latest。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('稍后再说'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                if (releaseUrl.isEmpty) return;
-                try {
-                  await launchUrl(
-                    Uri.parse(releaseUrl),
-                    mode: LaunchMode.externalApplication,
-                  );
-                } catch (_) {
-                  _snack('检查更新失败');
-                }
-              },
-              child: const Text('前往下载'),
-            ),
-          ],
-        ),
-      );
+      await _showUpdateDialog(latest, info.version, releaseUrl);
     } catch (_) {
-      _snack('检查更新失败');
+      _snack(
+        '检查更新失败，请检查网络连接后重试',
+        action: SnackBarAction(label: '重试', onPressed: _checkForUpdate),
+      );
     } finally {
       if (mounted) setState(() => _updateChecking = false);
     }
@@ -359,7 +448,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _snack('请先登录后再开启后台常驻连接');
           return;
         }
-        final deviceId = prefs.getString('tonechat.deviceId') ?? '';
+        final deviceId = prefs.getString('bilinchat.deviceId') ?? '';
         final ok = await PlatformBridge.instance.startBackgroundService(
           serverUrl: serverUrl,
           token: session.token,
@@ -369,7 +458,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _snack('后台服务启动失败，请检查系统后台运行权限');
           return;
         }
-        await prefs.setBool('tonechat.bgtaskEnabled', true);
+        await prefs.setBool('bilinchat.bgtaskEnabled', true);
         if (mounted) {
           setState(() {
             _bgEnabled = true;
@@ -378,7 +467,7 @@ class _SettingsPageState extends State<SettingsPage> {
         }
       } else {
         await PlatformBridge.instance.stopBackgroundService();
-        await prefs.setBool('tonechat.bgtaskEnabled', false);
+        await prefs.setBool('bilinchat.bgtaskEnabled', false);
         if (mounted) {
           setState(() {
             _bgEnabled = false;
@@ -403,6 +492,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _logout() async {
+    if (_logoutBusy) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -420,29 +510,40 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
-    if (confirmed != true) return;
-    await widget.controller.logout();
-    if (mounted && Navigator.canPop(context)) Navigator.pop(context);
+    if (confirmed != true || !mounted) return;
+    setState(() => _logoutBusy = true);
+    try {
+      await widget.controller.logout();
+      if (mounted && Navigator.canPop(context)) Navigator.pop(context);
+    } catch (e) {
+      _snack(
+        '退出登录失败，请重试：$e',
+        action: SnackBarAction(label: '重试', onPressed: _logout),
+      );
+    } finally {
+      if (mounted) setState(() => _logoutBusy = false);
+    }
   }
 
   String _oemGuide() {
     final m = _manufacturer.toLowerCase();
+    final app = _siteName;
     if (m.contains('xiaomi') || m.contains('redmi') || m.contains('小米')) {
-      return '小米/Redmi：设置 → 应用设置 → 应用管理 → ToneChat → 省电策略选择“无限制”，并在“自启动”中允许。也可在应用详情的“自启动管理”中开启。';
+      return '小米/Redmi：设置 → 应用设置 → 应用管理 → $app → 省电策略选择“无限制”，并在“自启动”中允许。也可在应用详情的“自启动管理”中开启。';
     }
     if (m.contains('huawei') || m.contains('honor') || m.contains('华为') || m.contains('荣耀')) {
-      return '华为/荣耀：设置 → 应用和服务 → 应用启动管理 → 找到 ToneChat，关闭“自动管理”，手动允许“自启动、关联启动、后台活动”。';
+      return '华为/荣耀：设置 → 应用和服务 → 应用启动管理 → 找到 $app，关闭“自动管理”，手动允许“自启动、关联启动、后台活动”。';
     }
     if (m.contains('oppo') || m.contains('realme') || m.contains('oneplus') || m.contains('一加')) {
-      return 'OPPO/一加/realme：设置 → 电池 → 后台耗电管理（或应用管理 → ToneChat → 耗电管理），允许后台运行，并在“自启动”管理中允许 ToneChat。';
+      return 'OPPO/一加/realme：设置 → 电池 → 后台耗电管理（或应用管理 → $app → 耗电管理），允许后台运行，并在“自启动”管理中允许 $app。';
     }
     if (m.contains('vivo') || m.contains('iqoo')) {
-      return 'vivo/iQOO：i 管家 → 应用管理/省电管理 → 后台高耗电与自启动管理 → 允许 ToneChat 后台高耗电并开启自启动。';
+      return 'vivo/iQOO：i 管家 → 应用管理/省电管理 → 后台高耗电与自启动管理 → 允许 $app 后台高耗电并开启自启动。';
     }
     if (m.contains('samsung') || m.contains('三星')) {
-      return '三星：设置 → 电池和设备维护 → 电池 → 后台使用限制 → 将 ToneChat 加入“从不自动睡眠的应用”。';
+      return '三星：设置 → 电池和设备维护 → 电池 → 后台使用限制 → 将 $app 加入“从不自动睡眠的应用”。';
     }
-    return '通用指引：在系统应用详情中允许自启动、关闭电池优化/省电限制，并将 ToneChat 设为后台无限制（小米、华为/荣耀、OPPO、vivo、三星等厂商路径见应用自启动设置）。';
+    return '通用指引：在系统应用详情中允许自启动、关闭电池优化/省电限制，并将 $app 设为后台无限制（小米、华为/荣耀、OPPO、vivo、三星等厂商路径见应用自启动设置）。';
   }
 
   // ---------------------------------------------------------------------------
@@ -1016,7 +1117,7 @@ class _SettingsPageState extends State<SettingsPage> {
           flat,
           Platform.isAndroid
               ? '移动端通知依赖后台常驻连接与系统通知权限；若应用被系统强制停止，将无法收到提醒。'
-              : '桌面通知、悬浮窗与提示音仅在 ToneChat 运行时生效，完全退出后无法收到提醒；可在下方开启开机自启与最小化到托盘以保持在线。',
+              : '桌面通知、悬浮窗与提示音仅在 $_siteName 运行时生效，完全退出后无法收到提醒；可在下方开启开机自启与最小化到托盘以保持在线。',
         ),
       ],
     );
@@ -1128,8 +1229,8 @@ class _SettingsPageState extends State<SettingsPage> {
             constraints: const BoxConstraints(maxWidth: 360),
             child: UiField(
               label: '显示名称',
-              child: SizedBox(
-                height: 40,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
                 child: TextField(
                   controller: _nameController,
                   enabled: !_profileBusy && !_avatarBusy,
@@ -1168,8 +1269,8 @@ class _SettingsPageState extends State<SettingsPage> {
         bool obscure, VoidCallback toggle) {
       return UiField(
         label: label,
-        child: SizedBox(
-          height: 40,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
           child: TextField(
             controller: ctrl,
             enabled: !disabled,
@@ -1477,6 +1578,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('清除本地缓存'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1985,7 +2087,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _section(
       flat,
       title: '服务器',
-      desc: '当前连接的 ToneChat 服务器地址。',
+      desc: '当前连接的 $_siteName 服务器地址。',
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -2040,7 +2142,7 @@ class _SettingsPageState extends State<SettingsPage> {
         flat,
         first: true,
         title: '开机自启',
-        desc: '系统启动时自动运行 ToneChat。',
+        desc: '系统启动时自动运行 $_siteName。',
         trailing: UiSwitch(
           value: c.autoStart,
           semanticLabel: '开机自启',
@@ -2079,7 +2181,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return _section(
       flat,
       title: '本机集成',
-      desc: '控制 ToneChat 在本机的启动与后台驻留方式。',
+      desc: '控制 $_siteName 在本机的启动与后台驻留方式。',
       children: [
         Column(children: rows),
         if (_isDesktop) ...[
@@ -2315,9 +2417,10 @@ class _SettingsPageState extends State<SettingsPage> {
               child: UiButton(
                 variant: UiButtonVariant.destructive,
                 icon: Icons.logout,
-                label: '退出登录',
+                label: _logoutBusy ? '退出中…' : '退出登录',
+                loading: _logoutBusy,
                 expanded: true,
-                onPressed: _logout,
+                onPressed: _logoutBusy ? null : _logout,
               ),
             ),
           ],

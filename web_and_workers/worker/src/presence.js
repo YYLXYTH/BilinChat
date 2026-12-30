@@ -1,4 +1,4 @@
-const INTERNAL_AUTH_HEADER = 'x-cfchat-internal-auth';
+const INTERNAL_AUTH_HEADER = 'x-bilinchat-internal-auth';
 
 function presenceStub(env) {
   if (!env?.PRESENCE) {

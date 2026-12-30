@@ -2,7 +2,7 @@
 # 请改用标准 MSVC 构建脚本：client/tool/build_windows.ps1（详见 client/tool/WINDOWS_BUILD.md）。
 # 注意：flutter_webrtc 预编译 libwebrtc 仅面向 MSVC ABI，MinGW 路线无法链接。
 #
-# Build the ToneChat Windows Release client with MinGW-w64 (no MSVC/Visual Studio required).
+# Build the BilinChat Windows Release client with MinGW-w64 (no MSVC/Visual Studio required).
 #
 # Usage (from anywhere, usually client/):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\build_windows_mingw.ps1
@@ -13,6 +13,7 @@
 #   -DriveLetter <X>     Drive letter for the temporary subst mapping (default: first free, preferring X:)
 #   -PubGet              Force "flutter pub get" before building
 #   -KeepSubstDrive      Keep the temporary subst drive after the build (debugging only)
+#   -SkipVersionBump     Skip auto-incrementing client\pubspec.yaml before building
 #
 # The project path contains non-ASCII characters. Flutter's Dart AOT step fails to
 # read app.dill through such paths, so the script temporarily maps a free drive
@@ -24,7 +25,8 @@ param(
     [string]$MinGWRoot = '',
     [string]$DriveLetter = '',
     [switch]$PubGet,
-    [switch]$KeepSubstDrive
+    [switch]$KeepSubstDrive,
+    [switch]$SkipVersionBump
 )
 
 Set-StrictMode -Version Latest
@@ -33,6 +35,11 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if (-not (Test-Path (Join-Path $root 'windows\runner\Runner.rc'))) {
     throw "Cannot find windows\runner\Runner.rc under $root. Keep this script in client\tool\."
+}
+
+# Auto-increment the app version before building (same rule as build_windows.ps1).
+if (-not $SkipVersionBump) {
+    & (Join-Path $PSScriptRoot 'bump_version.ps1') -PubspecPath (Join-Path $root 'pubspec.yaml')
 }
 
 function Resolve-FlutterRoot {
@@ -287,10 +294,23 @@ int main(void) {
     $obj = Join-Path $root 'build\mingw_obj'
     New-Item -ItemType Directory -Force -Path $obj | Out-Null
 
+    $verParts = [regex]::Match($buildName, '^(\d+)\.(\d+)\.(\d+)')
+    if ($verParts.Success) {
+        $versionMajor = $verParts.Groups[1].Value
+        $versionMinor = $verParts.Groups[2].Value
+        $versionPatch = $verParts.Groups[3].Value
+    } else {
+        $versionMajor = '0'
+        $versionMinor = '0'
+        $versionPatch = '0'
+    }
+    $versionBuild = if ($buildNumber -match '^\d+$') { $buildNumber } else { '0' }
+    $versionString = '"' + $buildName + '+' + $buildNumber + '"'
+
     $rc = [IO.File]::ReadAllText((Join-Path $root 'windows\runner\Runner.rc'))
     $rc = $rc -replace '#include "winres\.h"', '#include <winresrc.h>'
     $rc = [regex]::Replace($rc, '(?s)#if defined\(FLUTTER_VERSION_MAJOR\).*?#define VERSION_AS_STRING "1\.0\.0"\r?\n#endif\r?\n', '')
-    $rc = $rc -replace 'VERSION_AS_NUMBER', '1,0,0,1' -replace 'VERSION_AS_STRING', '"1.0.0+1"'
+    $rc = $rc -replace 'VERSION_AS_NUMBER', "$versionMajor,$versionMinor,$versionPatch,$versionBuild" -replace 'VERSION_AS_STRING', $versionString
     $rcPath = Join-Path $obj 'Runner_mingw.rc'
     [IO.File]::WriteAllText($rcPath, $rc, (New-Object System.Text.UTF8Encoding($false)))
 
@@ -306,9 +326,10 @@ int main(void) {
         "-I$plugins\window_manager\windows\include", "-I$plugins\window_manager\windows"
     )
     $defines = @(
-        '-std=c++17', '-O2', '-DNDEBUG', '-DUNICODE', '-D_UNICODE', '-DTONECHAT_MINGW_BUILD',
-        '-DFLUTTER_VERSION="1.0.0+1"', '-DFLUTTER_VERSION_MAJOR=1', '-DFLUTTER_VERSION_MINOR=0',
-        '-DFLUTTER_VERSION_PATCH=0', '-DFLUTTER_VERSION_BUILD=1', '-DNOMINMAX'
+        '-std=c++17', '-O2', '-DNDEBUG', '-DUNICODE', '-D_UNICODE', '-DBILINCHAT_MINGW_BUILD',
+        "-DFLUTTER_VERSION=$versionString", "-DFLUTTER_VERSION_MAJOR=$versionMajor",
+        "-DFLUTTER_VERSION_MINOR=$versionMinor", "-DFLUTTER_VERSION_PATCH=$versionPatch",
+        "-DFLUTTER_VERSION_BUILD=$versionBuild", '-DNOMINMAX'
     )
     $compatFlags = @('-fpermissive', '-include', 'locale', '-include', 'cmath', '-include', "$root\windows\mingw_compat\flutter_ostream_compat.h")
     $coreFlags = @('-DWIN32_LEAN_AND_MEAN') + $defines + $includes
@@ -358,7 +379,7 @@ int main(void) {
     $release = Join-Path $root 'build\windows\x64\runner\Release'
     $releaseData = Join-Path $release 'data'
     New-Item -ItemType Directory -Force -Path $releaseData | Out-Null
-    $exePath = Join-Path $release 'tonechat_client.exe'
+    $exePath = Join-Path $release 'bilin_chat.exe'
     & $gxx -municode -mwindows -static -static-libgcc -static-libstdc++ '-Wl,-s' -o $exePath @objs (Join-Path $sdk 'flutter_windows.dll.lib') @libs
     if ($LASTEXITCODE -ne 0) { throw 'Linking failed' }
 
@@ -370,7 +391,7 @@ int main(void) {
     if (Test-Path $releaseAssets) { Remove-Item -Recurse -Force $releaseAssets }
     Copy-Item -Recurse -Force (Join-Path $root 'build\flutter_assets') $releaseAssets
 
-    foreach ($rel in @('tonechat_client.exe', 'flutter_windows.dll', 'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin')) {
+    foreach ($rel in @('bilin_chat.exe', 'flutter_windows.dll', 'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin')) {
         if (-not (Test-Path (Join-Path $release $rel))) { throw "Missing release artifact: $rel" }
     }
     $builtAppSo = Get-Item (Join-Path $root 'build\windows\app.so')

@@ -1,4 +1,4 @@
-const INTERNAL_AUTH_HEADER = 'x-cfchat-internal-auth';
+const INTERNAL_AUTH_HEADER = 'x-bilinchat-internal-auth';
 const PRESENCE_TTL_MS = 90000;
 
 function jsonResponse(data, status = 200) {

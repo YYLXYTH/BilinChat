@@ -55,7 +55,7 @@ WebSocket 握手同时支持 `Authorization: Bearer <token>` 或 `?token=<token>
 ```json
 {
   "site": {
-    "siteName": "ToneChat",
+    "siteName": "BilinChat",
     "siteIconUrl": "",
     "allowPublicRegister": false,
     "bootstrapRequired": false,
@@ -420,7 +420,7 @@ Web v3 新增个人控制事件（均为 `{ "type": "event", "event": "<名称>"
 {
   "provider": "ntfy",
   "endpoint": "https://ntfy.sh",
-  "topic": "tonechat-xxxxxxxxxxxx",
+  "topic": "bilinchat-xxxxxxxxxxxx",
   "deviceId": "android-7f3a...（可选，<=128）",
   "platform": "android（可选，<=32）",
   "deviceName": "Pixel 9（可选，<=128）"
@@ -497,7 +497,7 @@ Web v3 新增个人控制事件（均为 `{ "type": "event", "event": "<名称>"
 
 现有迁移文件：
 - `worker/migrations/2026-12-24-client-realtime-r2.sql`：`client_msg_id`、附件尺寸、`channels.last_message_id`、`message_deletions`、推送订阅字段等。
-- `worker/migrations/2026-12-25-tonechat-web-v3.sql`（Web v3）：
+- `worker/migrations/2026-12-25-bilinchat-web-v3.sql`（Web v3）：
   - `users.username_lower`（小写规范化用户名 + 唯一索引 `idx_users_username_lower`，老库大小写重名的非首条记录自动追加 `_<id>` 避让）；
   - `channels.announcement` / `announcement_updated_at` / `announcement_updated_by`；
   - `channel_members.nickname` / `title` / `exp` / `exp_date` / `exp_today`；
@@ -532,7 +532,7 @@ node scripts/migrate-d1.mjs --remote
 
 - 新增 Durable Object 绑定 `PRESENCE` → `Presence`，并新增迁移 `v3`（`new_sqlite_classes = ["Presence"]`）。
   上线前请保持 `wrangler.toml` 中 `[[migrations]]` 的 `v1`、`v2`、`v3` 完整存在。
-- 新增 R2 绑定 `FILES` → `edgechat-files`（需提前 `wrangler r2 bucket create edgechat-files`）。
+- 新增 R2 绑定 `FILES` → `bilinchat-files`（需提前 `wrangler r2 bucket create bilinchat-files`）。
 - **`wrangler.toml` / `wrangler.example.toml` 已删除全部 `[vars]`**，只保留绑定、`[assets]`、`[triggers]` 等部署配置；所有运行参数统一存放在 D1 `site_settings` 表，由管理员在后台「系统设置」页面维护，修改后无需重新部署：
 - 删除的环境变量：`ADMIN_USERNAMES`（改为「首个注册用户自动成为管理员，其余由现有管理员在用户管理页设置」）、`PUSH_INCLUDE_PREVIEW`（改为用户个人偏好 `users.push_include_preview`），其余全部映射为 `site_settings` 键：
 

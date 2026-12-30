@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "" "\0"
-            VALUE "FileDescription", "tonechat_client" "\0"
+            VALUE "FileDescription", "BilinChat" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "tonechat_client" "\0"
+            VALUE "InternalName", "bilin_chat" "\0"
             VALUE "LegalCopyright", "Copyright (C)  . All rights reserved." "\0"
-            VALUE "OriginalFilename", "tonechat_client.exe" "\0"
-            VALUE "ProductName", "tonechat_client" "\0"
+            VALUE "OriginalFilename", "bilin_chat.exe" "\0"
+            VALUE "ProductName", "BilinChat" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

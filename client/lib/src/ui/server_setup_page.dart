@@ -90,6 +90,8 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
   @override
   Widget build(BuildContext context) {
     final flat = FlatColors.of(context);
+    final rawSiteName = widget.controller.site.siteName.trim();
+    final siteName = rawSiteName.isEmpty ? 'BilinChat' : rawSiteName;
     return Scaffold(
       backgroundColor: flat.bgApp,
       body: Stack(
@@ -197,7 +199,7 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  '请输入 ToneChat 的 Web 访问地址，例如 https://chat.example.com 或本地调试 http://127.0.0.1:8799',
+                                  '请输入 $siteName 的 Web 访问地址，例如 https://chat.example.com 或本地调试 http://127.0.0.1:8799',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: flat.textMuted,
@@ -210,8 +212,8 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
                             const SizedBox(height: 22),
                             UiField(
                               label: '服务器地址',
-                              child: SizedBox(
-                                height: 44,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 44),
                                 child: TextField(
                                   controller: _urlController,
                                   enabled: !_busy,
@@ -302,7 +304,7 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
                               ),
                               alignment: Alignment.center,
                               child: Text(
-                                'ToneChat · 团队沟通',
+                                '$siteName · 团队沟通',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: flat.textMuted,

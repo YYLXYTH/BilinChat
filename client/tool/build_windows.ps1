@@ -1,4 +1,4 @@
-﻿# ToneChat Windows Release 构建脚本（MSVC / Visual Studio 官方路线）
+﻿# BilinChat Windows Release 构建脚本（MSVC / Visual Studio 官方路线）
 #
 # 用法（在 client 目录或任意目录执行均可）：
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\build_windows.ps1
@@ -9,6 +9,7 @@
 #   -LibwebrtcDir <dir>  libwebrtc 预编译目录（含 include\ 和 lib\libwebrtc.dll.lib），覆盖环境变量
 #   -PubGet              构建前强制执行 flutter pub get
 #   -SkipToolchainCheck  跳过本脚本的 MSVC/CMake/Ninja/Windows SDK 预检查（仍由 flutter 自身检查）
+#   -SkipVersionBump     跳过构建前自动递增 client\pubspec.yaml 版本号（默认每次构建递增并 +1 build number）
 #
 # 本脚本走标准 `flutter build windows --release`（Visual Studio 17 2022 + MSVC），
 # 不调用任何旧的 MinGW 构建脚本，也不包含 WebView2 相关内容。
@@ -19,6 +20,7 @@ param(
     [string]$LibwebrtcDir = '',
     [switch]$PubGet,
     [switch]$SkipToolchainCheck,
+    [switch]$SkipVersionBump,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ExtraArgs = @()
 )
@@ -30,6 +32,11 @@ $clientRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if (-not (Test-Path (Join-Path $clientRoot 'windows\runner\CMakeLists.txt'))) {
     Write-Host "错误：未在 $clientRoot 找到 windows\runner\CMakeLists.txt，请确认脚本位于 client\tool 下。" -ForegroundColor Red
     exit 1
+}
+
+# 0. 构建前自动递增版本号（x.x.Z+1，patch 到 9 后进位 minor 并归零 patch，build number 始终 +1）
+if (-not $SkipVersionBump) {
+    & (Join-Path $PSScriptRoot 'bump_version.ps1') -PubspecPath (Join-Path $clientRoot 'pubspec.yaml')
 }
 
 function Resolve-FlutterSdk {
@@ -153,7 +160,7 @@ function Resolve-LibwebrtcDir {
     return $null
 }
 
-Write-Host '=== ToneChat Windows Release 构建（MSVC 路线） ===' -ForegroundColor Cyan
+Write-Host '=== BilinChat Windows Release 构建（MSVC 路线） ===' -ForegroundColor Cyan
 
 # 1. 工具链预检查
 $toolchainOk = $true
@@ -316,7 +323,7 @@ try {
 
     $releaseDir = Join-Path $clientRoot 'build\windows\x64\runner\Release'
     Write-Host "构建成功！产物目录：$releaseDir" -ForegroundColor Green
-    Write-Host '发布时请整体分发该 Release 文件夹（含 tonechat_client.exe、libwebrtc.dll、flutter_webrtc_plugin.dll、flutter_windows.dll、data 等）。'
+    Write-Host '发布时请整体分发该 Release 文件夹（含 bilin_chat.exe、libwebrtc.dll、flutter_webrtc_plugin.dll、flutter_windows.dll、data 等）。'
 } finally {
     Pop-Location
 }

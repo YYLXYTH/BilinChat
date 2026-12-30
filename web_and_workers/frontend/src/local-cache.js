@@ -2,14 +2,14 @@
 // media responses (Cache API). Every export is failure-tolerant so private
 // browsing, SSR or non-secure contexts simply behave as "no local cache".
 
-const DB_NAME = "tonechat-local";
+const DB_NAME = "bilinchat-local";
 const DB_VERSION = 1;
 const MESSAGES_STORE = "messages";
 const META_STORE = "meta";
 const MAX_STORED_MESSAGES = 400;
 
-export const MEDIA_CACHE_NAME = "tonechat-media-v1";
-export const MEDIA_CACHE_HEADER = "x-tonechat-cached-at";
+export const MEDIA_CACHE_NAME = "bilinchat-media-v1";
+export const MEDIA_CACHE_HEADER = "x-bilinchat-cached-at";
 
 let dbPromise = null;
 
@@ -558,8 +558,8 @@ export async function clearLocalDataForUser(userId) {
 	}
 	try {
 		if (typeof localStorage !== "undefined") {
-			localStorage.removeItem(`tonechat.drafts.${userId}`);
-			localStorage.removeItem(`tonechat.recentSearches.${userId}`);
+			localStorage.removeItem(`bilinchat.drafts.${userId}`);
+			localStorage.removeItem(`bilinchat.recentSearches.${userId}`);
 		}
 	} catch {
 		// ignore storage failures

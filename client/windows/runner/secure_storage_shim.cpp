@@ -12,7 +12,7 @@
 //
 // In a regular MSVC build this file compiles to nothing, so the real plugin is
 // used.
-#ifdef TONECHAT_MINGW_BUILD
+#ifdef BILINCHAT_MINGW_BUILD
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
@@ -59,4 +59,4 @@ extern "C" void FlutterSecureStorageWindowsPluginRegisterWithRegistrar(
       });
 }
 
-#endif  // TONECHAT_MINGW_BUILD
+#endif  // BILINCHAT_MINGW_BUILD
