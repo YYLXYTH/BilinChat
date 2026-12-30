@@ -4,6 +4,8 @@
 
 [GitHub 仓库](https://github.com/YYLXYTH/BilinChat) · [项目文档](https://doc.chsm666.top/) · [开源协议（GPL v3 或更高版本）](https://www.gnu.org/licenses/gpl-3.0)
 
+> **BilinChat（比邻）** —— 海内存知己，天涯若比邻。
+
 BilinChat 是一个部署在 Cloudflare 上的聊天系统，提供账号体系、公开群组、私有群组、私信、实时消息、文件上传和管理员后台，目标是在 Cloudflare 生态中以较低运维成本实现一套可直接落地的站内 IM。
 
 > 作者：YYLXYTH  

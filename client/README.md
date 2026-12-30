@@ -1,5 +1,7 @@
 # BilinChat Flutter 原生客户端
 
+> **BilinChat（比邻）** —— 海内存知己，天涯若比邻。
+>
 > 作者：YYLXYTH · 本项目基于 [aozorae/Edgechat](https://github.com/aozorae/Edgechat) 改造，遵循 GPL-3.0-or-later 协议。
 
 纯 Dart / Flutter 原生实现的 BilinChat 客户端（API v2），不使用 WebView / WebView2 / WebKitGTK / Electron / Tauri，不嵌入任何 Web 前端页面；不使用任何离线推送（忽略 `push` / `pushAllowedHosts` / `pushTopicMinLength`，不调用 `/api/push/*`）。

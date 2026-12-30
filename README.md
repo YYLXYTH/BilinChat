@@ -1,6 +1,6 @@
-# BilinChat · 通
+# BilinChat · 比邻
 
-> **BilinChat**（中文名「通」，取自“心有灵犀一点通”）—— 让每一次沟通同频。  
+> **BilinChat**（中文名「比邻」，取自“海内存知己，天涯若比邻”）—— 天涯若比邻，让沟通没有距离。  
 > 作者：YYLXYTH
 >
 > 本项目基于 [aozorae/Edgechat](https://github.com/aozorae/Edgechat) 改造，遵循 GPL-3.0-or-later 协议（详见 [LICENSE](LICENSE)）。
