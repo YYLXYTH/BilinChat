@@ -1,5 +1,10 @@
 // Small browser helpers shared by the image viewer, message list and context menu.
 
+import {
+	getCachedMediaResponse,
+	saveManualMedia,
+} from "../local-cache.js";
+
 export async function copyText(text) {
 	const value = String(text ?? '');
 	if (!value) {
@@ -49,9 +54,10 @@ function triggerAnchorDownload(href, filename, newTab = false) {
 }
 
 /**
- * Save a same-origin attachment with its original filename.
- * Fetches the blob first so the `download` attribute is honoured; falls back
- * to a `?download=1` anchor when fetch fails.
+ * Explicit user download: reuse a cached entry when present, otherwise fetch
+ * the full file, persist it as a manual media entry and save it with the
+ * original filename. Failures never create cache entries or fall back to a
+ * `?download=1` anchor.
  * @returns {Promise<boolean>} true when the blob download succeeded
  */
 export async function downloadFile(url, filename) {
@@ -59,19 +65,43 @@ export async function downloadFile(url, filename) {
 	if (!url) {
 		return false;
 	}
+	let blob = null;
+	let cached = null;
 	try {
-		const response = await fetch(url, { credentials: 'include' });
-		if (!response.ok) {
-			throw new Error('下载失败');
+		cached = await getCachedMediaResponse(url);
+	} catch {
+		cached = null;
+	}
+	if (cached) {
+		try {
+			blob = await cached.blob();
+			const contentType =
+				cached.headers?.get('content-type') || blob.type || '';
+			await saveManualMedia(url, blob, { contentType });
+		} catch {
+			blob = null;
 		}
-		const blob = await response.blob();
+	}
+	if (!blob) {
+		try {
+			const response = await fetch(url, { credentials: 'include' });
+			if (!response.ok) {
+				throw new Error('下载失败');
+			}
+			blob = await response.blob();
+			const contentType =
+				response.headers?.get('content-type') || blob.type || '';
+			await saveManualMedia(url, blob, { contentType });
+		} catch {
+			return false;
+		}
+	}
+	try {
 		const objectUrl = URL.createObjectURL(blob);
 		triggerAnchorDownload(objectUrl, name, false);
 		setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
 		return true;
 	} catch {
-		const fallback = `${url}${url.includes('?') ? '&' : '?'}download=1`;
-		triggerAnchorDownload(fallback, name, true);
 		return false;
 	}
 }

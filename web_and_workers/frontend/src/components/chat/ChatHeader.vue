@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UiAvatar from '../ui/Avatar.vue';
 import UiBadge from '../ui/Badge.vue';
 import UiButton from '../ui/Button.vue';
@@ -56,6 +56,13 @@ const singleLineTitle = computed(() =>
   !isDm.value && props.memberCount > 0 ? `${title.value} (${props.memberCount})` : title.value
 );
 const fallback = computed(() => props.room?.otherUser?.displayName || props.room?.name || '聊');
+
+watch(
+  () => props.isMobile,
+  (mobile) => {
+    if (mobile) titleMenuOpen.value = false;
+  }
+);
 
 const connectionLabel = computed(() => {
   switch (props.inboxStatus) {
@@ -123,8 +130,9 @@ onBeforeUnmount(() => {
     <UiAvatar :src="room.avatarUrl || room.otherUser?.avatarUrl || ''" :fallback="fallback" />
 
     <div class="chat-header__title-wrap">
-      <div class="chat-header__title chat-header__title--clickable">
+      <div class="chat-header__title" :class="{ 'chat-header__title--clickable': !isMobile }">
         <button
+          v-if="!isMobile"
           type="button"
           class="chat-header__title-btn"
           :aria-expanded="titleMenuOpen ? 'true' : 'false'"
@@ -136,11 +144,12 @@ onBeforeUnmount(() => {
             <path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" />
           </svg>
         </button>
+        <h1 v-else class="chat-header__title-static">{{ singleLineTitle }}</h1>
         <p v-if="subtitle">{{ subtitle }}</p>
       </div>
 
       <Transition name="chat-fade">
-        <div v-if="titleMenuOpen" class="chat-header__dropdown chat-header__dropdown--grid" role="menu">
+        <div v-if="!isMobile && titleMenuOpen" class="chat-header__dropdown chat-header__dropdown--grid" role="menu">
           <button type="button" class="chat-header-grid-item" @click="runView('files')">
             <span class="chat-header-grid-item__icon">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -175,6 +184,15 @@ onBeforeUnmount(() => {
               </svg>
             </span>
             <span>群主页</span>
+          </button>
+          <button type="button" class="chat-header-grid-item" @click="runView('settings')">
+            <span class="chat-header-grid-item__icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7" />
+                <path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7" />
+              </svg>
+            </span>
+            <span>{{ isDm ? '私聊设置' : '群聊设置' }}</span>
           </button>
         </div>
       </Transition>
@@ -244,6 +262,7 @@ onBeforeUnmount(() => {
       </UiButton>
 
       <UiButton
+        v-if="isMobile"
         variant="ghost"
         size="icon"
         :aria-label="isDm ? '私信设置' : '群设置'"

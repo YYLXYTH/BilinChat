@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../state/app_controller.dart';
+import '../cached_image.dart';
 import '../common_widgets.dart';
 import '../theme.dart';
 
@@ -199,12 +200,7 @@ Future<bool> shellGuard(
       void retry() {
         if (!context.mounted) return;
         unawaited(
-          shellGuard(
-            context,
-            action,
-            fallback: fallback,
-            onRetry: onRetry,
-          ),
+          shellGuard(context, action, fallback: fallback, onRetry: onRetry),
         );
       }
 
@@ -345,9 +341,7 @@ class ShellIconAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
     final enabled = onTap != null;
-    final fg = active
-        ? (color ?? c.accent)
-        : (color ?? c.textSecondary);
+    final fg = active ? (color ?? c.accent) : (color ?? c.textSecondary);
     return UiPressable(
       onTap: onTap,
       semanticLabel: tooltip.isNotEmpty ? tooltip : null,
@@ -725,8 +719,8 @@ class ShellBrandMark extends StatelessWidget {
     if (url.isEmpty || shellIsSvgUrl(url)) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        url,
+      child: Image(
+        image: cachedImageProvider(url),
         width: size,
         height: size,
         fit: BoxFit.cover,

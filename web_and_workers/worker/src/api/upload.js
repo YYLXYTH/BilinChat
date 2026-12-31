@@ -4,8 +4,9 @@ import { checkRateLimit } from '../rate-limit.js';
 import { parseAllowedFileTypes } from '../runtime-config.js';
 import { errorResponse, publicFileUrl, randomToken } from '../utils.js';
 
-const CACHE_CONTROL = 'public, max-age=31536000, immutable';
-const PRIVATE_CACHE_CONTROL = 'private, max-age=3600';
+const AVATAR_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const AUTO_MEDIA_CACHE_CONTROL = 'private, max-age=31536000, immutable';
+const NO_STORE_CACHE_CONTROL = 'no-store';
 const UPLOAD_RATE_LIMIT = 60;
 const UPLOAD_RATE_WINDOW_SECONDS = 60;
 const BLOCKED_MIME_TYPES = new Set([
@@ -104,6 +105,22 @@ function normalizeContentType(value) {
     .split(';')[0]
     .trim()
     .toLowerCase();
+}
+
+function isAutoCachedMediaType(contentType) {
+  return contentType.startsWith('image/') || contentType.startsWith('audio/');
+}
+
+export function resolveFileCacheControl({ isAvatar, contentType, download = false }) {
+  if (download) {
+    return NO_STORE_CACHE_CONTROL;
+  }
+  if (isAvatar) {
+    return AVATAR_CACHE_CONTROL;
+  }
+  return isAutoCachedMediaType(contentType)
+    ? AUTO_MEDIA_CACHE_CONTROL
+    : NO_STORE_CACHE_CONTROL;
 }
 
 function isInlineContentType(contentType) {
@@ -401,7 +418,10 @@ export function registerUploadRoutes(app) {
       await c.env.FILES.put(key, buffer, {
         httpMetadata: {
           contentType,
-          cacheControl: purpose === 'avatar' ? CACHE_CONTROL : PRIVATE_CACHE_CONTROL
+          cacheControl: resolveFileCacheControl({
+            isAvatar: purpose === 'avatar',
+            contentType
+          })
         },
         customMetadata: {
           name: encodeURIComponent(originalName),
@@ -487,7 +507,8 @@ export function registerUploadRoutes(app) {
     const httpMetadata = object.httpMetadata || head?.httpMetadata || {};
     const customMetadata = object.customMetadata || head?.customMetadata || {};
     const storedType = normalizeContentType(httpMetadata.contentType) || 'application/octet-stream';
-    const inline = c.req.query('download') === '1' ? false : isInlineContentType(storedType);
+    const download = c.req.query('download') === '1';
+    const inline = download ? false : isInlineContentType(storedType);
     const responseType = inline
       ? storedType === 'text/plain'
         ? 'text/plain; charset=utf-8'
@@ -512,7 +533,14 @@ export function registerUploadRoutes(app) {
       'Content-Disposition',
       contentDispositionValue(inline ? 'inline' : 'attachment', filename)
     );
-    headers.set('Cache-Control', key.startsWith('avatars/') ? CACHE_CONTROL : PRIVATE_CACHE_CONTROL);
+    headers.set(
+      'Cache-Control',
+      resolveFileCacheControl({
+        isAvatar: key.startsWith('avatars/'),
+        contentType: storedType,
+        download
+      })
+    );
     headers.set('Accept-Ranges', 'bytes');
     headers.set('X-Content-Type-Options', 'nosniff');
     if (!inline) {

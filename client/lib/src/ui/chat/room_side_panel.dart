@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../../core/models.dart';
 import '../../state/app_controller.dart';
+import '../cached_image.dart';
 import '../common_widgets.dart';
 import '../theme.dart';
+import 'attachment_actions.dart';
 import 'shell_widgets.dart';
 
 /// Right side panel, ported from components/chat/RoomSidePanel.vue.
@@ -1919,8 +1921,8 @@ class RoomSidePanelState extends State<RoomSidePanel> {
                             borderRadius: BorderRadius.circular(9),
                             child: Container(
                               color: c.bgSurface2,
-                              child: Image.network(
-                                url,
+                              child: Image(
+                                image: cachedImageProvider(url),
                                 fit: BoxFit.cover,
                                 filterQuality: FilterQuality.medium,
                                 gaplessPlayback: true,
@@ -3238,6 +3240,13 @@ class _FileRow extends StatelessWidget {
     final size = formatBytes(file.size);
     if (size.isNotEmpty) meta.add(size);
     final url = shellAbsUrl(controller, file.url);
+    prefetchAudioUrl(
+      controller,
+      url: url,
+      type: file.type,
+      fileName: file.name,
+      size: file.size,
+    );
     return _HoverTap(
       onTap: onJump,
       builder: (hover) => Container(
@@ -3257,8 +3266,8 @@ class _FileRow extends StatelessWidget {
                 color: c.bgSurface2,
                 alignment: Alignment.center,
                 child: file.isImage && url.isNotEmpty
-                    ? Image.network(
-                        url,
+                    ? Image(
+                        image: cachedImageProvider(url),
                         width: 38,
                         height: 38,
                         fit: BoxFit.cover,

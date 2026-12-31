@@ -271,7 +271,7 @@ async function saveAs() {
   actionBusy.value = true;
   try {
     const ok = await downloadFile(item.url, item.name || 'image');
-    emit('toast', ok ? `已开始下载：${item.name || '图片'}` : '已在新窗口打开下载链接');
+    emit('toast', ok ? `已开始下载：${item.name || '图片'}` : '下载失败，请稍后重试');
   } finally {
     actionBusy.value = false;
   }

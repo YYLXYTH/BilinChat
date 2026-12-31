@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/api_client.dart';
+import '../core/auto_media_cache.dart';
 import '../core/cache_store.dart';
 import '../core/call_media.dart';
 import '../core/chat_state.dart';
@@ -1094,6 +1095,25 @@ class AppController extends ChangeNotifier {
   /// Currently signed-in account id (0 when signed out).
   int get currentUserId => _cacheUserId;
 
+  /// Keeps the persistent auto media cache scoped to the active account and
+  /// sends the bearer token only to the configured server origin.
+  void _syncAutoMediaCacheScope() {
+    final url = serverUrl;
+    final s = session;
+    if (url == null || url.trim().isEmpty || s == null || s.userId <= 0) {
+      AutoMediaCache.instance.resetScope();
+      return;
+    }
+    final headers = s.token.isNotEmpty
+        ? <String, String>{'Authorization': 'Bearer ${s.token}'}
+        : const <String, String>{};
+    AutoMediaCache.instance.configure(
+      serverUrl: url,
+      userId: s.userId,
+      headers: headers,
+    );
+  }
+
   Future<SessionInfo?> _restoreCachedSession(String url, String token) async {
     final cached = await cacheStore.getCachedSession(url);
     if (cached == null) return null;
@@ -1180,8 +1200,9 @@ class AppController extends ChangeNotifier {
         Future<dynamic>? sessionFuture;
         if (hasToken) {
           client.token = token;
-          sessionFuture =
-              client.get('/api/auth/session').timeout(startupTimeout);
+          sessionFuture = client
+              .get('/api/auth/session')
+              .timeout(startupTimeout);
         }
 
         try {
@@ -1201,6 +1222,17 @@ class AppController extends ChangeNotifier {
           } on ApiException catch (e) {
             if (e.status == 401) {
               // Only an explicit auth rejection clears stored credentials.
+              try {
+                final cached = await cacheStore.getCachedSession(url);
+                final rawId = cached?['userId'];
+                final cachedId = rawId is num
+                    ? rawId.toInt()
+                    : int.tryParse('$rawId') ?? 0;
+                if (cachedId > 0) {
+                  await LocalFilesCache.clearAutoFor(url, cachedId);
+                  await LocalFilesCache.clearTransientFor(url, cachedId);
+                }
+              } catch (_) {}
               await cacheStore.clearToken();
               await cacheStore.clearCachedSession(url);
               client.token = null;
@@ -1222,6 +1254,7 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       // Startup must always complete so the splash screen never hangs.
     } finally {
+      _syncAutoMediaCacheScope();
       initialized = true;
       _safeNotify();
     }
@@ -1252,6 +1285,7 @@ class AppController extends ChangeNotifier {
       _cursorMetaLoaded = false;
       cursorState = SyncCursorState();
       _api = ApiClient(baseUrl: normalized, token: session?.token);
+      _syncAutoMediaCacheScope();
       _safeNotify();
       return true;
     } catch (e) {
@@ -1284,6 +1318,7 @@ class AppController extends ChangeNotifier {
 
     final oldUrl = serverUrl;
     final oldApi = _api;
+    final oldUserId = session?.userId ?? 0;
     _sessionEpoch++;
     await _clearCallState();
     await inbox.close();
@@ -1300,6 +1335,10 @@ class AppController extends ChangeNotifier {
     await cacheStore.clearToken();
     if (oldUrl != null) {
       await cacheStore.clearForServer(oldUrl);
+      if (oldUserId > 0) {
+        await LocalFilesCache.clearAutoFor(oldUrl, oldUserId);
+        await LocalFilesCache.clearTransientFor(oldUrl, oldUserId);
+      }
     }
     await cacheStore.clearForServer(normalized);
     oldApi?.client.close();
@@ -1349,6 +1388,7 @@ class AppController extends ChangeNotifier {
     pendingOpenRoomId = null;
     pendingOpenRoomKind = null;
     wsStatus = 'disconnected';
+    _syncAutoMediaCacheScope();
   }
 
   Future<void> _loadSyncMeta() async {
@@ -1449,6 +1489,7 @@ class AppController extends ChangeNotifier {
       api.token = token;
       _resetSessionMemory();
       session = nextSession;
+      _syncAutoMediaCacheScope();
       authError = null;
       if (rememberMe) {
         await _cacheSessionInfo(server, nextSession);
@@ -1609,6 +1650,10 @@ class AppController extends ChangeNotifier {
       } else {
         await cacheStore.clearForServer(url);
       }
+      if (userId > 0) {
+        await LocalFilesCache.clearAutoFor(url, userId);
+        await LocalFilesCache.clearTransientFor(url, userId);
+      }
     }
     _markReadTimer?.cancel();
     _pendingReads.clear();
@@ -1631,6 +1676,10 @@ class AppController extends ChangeNotifier {
         await cacheStore.clearUserCache(url, userId);
       } else {
         await cacheStore.clearForServer(url);
+      }
+      if (userId > 0) {
+        await LocalFilesCache.clearAutoFor(url, userId);
+        await LocalFilesCache.clearTransientFor(url, userId);
       }
     }
     _api?.token = null;
@@ -1852,11 +1901,7 @@ class AppController extends ChangeNotifier {
       _cursorInitialized = true;
       if (serverUrl != null) {
         unawaited(
-          cacheStore.setSyncCursor(
-            serverUrl!,
-            latestId,
-            userId: _cacheUserId,
-          ),
+          cacheStore.setSyncCursor(serverUrl!, latestId, userId: _cacheUserId),
         );
       }
     }
@@ -2349,12 +2394,7 @@ class AppController extends ChangeNotifier {
       changed = true;
       if (serverUrl != null) {
         unawaited(
-          cacheStore.saveMessages(
-            serverUrl!,
-            key,
-            next,
-            userId: _cacheUserId,
-          ),
+          cacheStore.saveMessages(serverUrl!, key, next, userId: _cacheUserId),
         );
       }
       _syncRoomLastMessage(key, updatedById);
@@ -3628,12 +3668,7 @@ class AppController extends ChangeNotifier {
       _historyLoadedKeys.add(key);
       if (serverUrl != null) {
         unawaited(
-          cacheStore.saveMessages(
-            serverUrl!,
-            key,
-            msgs,
-            userId: _cacheUserId,
-          ),
+          cacheStore.saveMessages(serverUrl!, key, msgs, userId: _cacheUserId),
         );
       }
       contextMode = true;
@@ -4467,9 +4502,7 @@ class AppController extends ChangeNotifier {
           }
         }
 
-        final retentionCutoff = _parseRetentionCutoff(
-          page['retentionCutoff'],
-        );
+        final retentionCutoff = _parseRetentionCutoff(page['retentionCutoff']);
         if (retentionCutoff != null) {
           await _pruneLocalMessagesBefore(retentionCutoff);
         }
@@ -4615,9 +4648,10 @@ class AppController extends ChangeNotifier {
       cutoff.toUtc().toIso8601String(),
       userId: userId,
     );
-    // Downloaded attachments that predate the retention window can no longer
-    // be referenced by any message still on the server.
-    await LocalFilesCache.clearFor(url, userId, cutoff: cutoff);
+    // Auto-cached media that predates the retention window can no longer be
+    // referenced by any message still on the server. Explicit manual downloads
+    // are intentionally kept until the user clears them.
+    await LocalFilesCache.clearAutoFor(url, userId, cutoff: cutoff);
     if (removed > 0) _safeNotify();
     return removed;
   }
@@ -4640,11 +4674,18 @@ class AppController extends ChangeNotifier {
     final files = (url == null || url.isEmpty || userId <= 0)
         ? const FileCacheStats()
         : await LocalFilesCache.statsFor(url, userId);
+    final autoMedia = (url == null || url.isEmpty || userId <= 0)
+        ? const AutoMediaCacheStats()
+        : await LocalFilesCache.autoStatsFor(url, userId);
     return CacheUsageStats(
       messageCount: rooms.fold<int>(0, (sum, r) => sum + r.messageCount),
       roomCount: rooms.length,
       fileCount: files.fileCount,
       fileBytes: files.totalBytes,
+      autoImageCount: autoMedia.images.fileCount,
+      autoImageBytes: autoMedia.images.totalBytes,
+      autoAudioCount: autoMedia.audio.fileCount,
+      autoAudioBytes: autoMedia.audio.totalBytes,
     );
   }
 
@@ -4659,6 +4700,8 @@ class AppController extends ChangeNotifier {
     required bool messages,
     required bool files,
     required bool otherCache,
+    bool autoImages = false,
+    bool autoAudio = false,
     String? beforeIso,
     Set<String>? roomKeys,
     required bool allTime,
@@ -4731,7 +4774,27 @@ class AppController extends ChangeNotifier {
     }
 
     if (files) {
-      removedFiles = await LocalFilesCache.clearFor(url, userId, cutoff: cutoff);
+      removedFiles += await LocalFilesCache.clearFor(
+        url,
+        userId,
+        cutoff: cutoff,
+      );
+    }
+    if (autoImages) {
+      removedFiles += await LocalFilesCache.clearAutoFor(
+        url,
+        userId,
+        kind: AutoMediaKind.image,
+        cutoff: cutoff,
+      );
+    }
+    if (autoAudio) {
+      removedFiles += await LocalFilesCache.clearAutoFor(
+        url,
+        userId,
+        kind: AutoMediaKind.audio,
+        cutoff: cutoff,
+      );
     }
 
     _safeNotify();

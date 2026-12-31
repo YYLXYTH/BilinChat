@@ -2838,10 +2838,15 @@ form.modal-panel__body {
 	background: var(--bg-hover);
 }
 
-.chat-header__title-btn h1 {
+.chat-header__title-btn h1,
+.chat-header__title-static {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.chat-header__title-static {
+	padding: 4px 0;
 }
 
 .chat-header__title-btn svg {

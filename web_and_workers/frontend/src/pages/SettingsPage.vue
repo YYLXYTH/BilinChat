@@ -77,7 +77,16 @@ watch(
    ------------------------------------------------------------------ */
 const LOCAL_CACHE_CONTENT_OPTIONS = [
   { value: 'messages', label: '聊天记录', description: '本地缓存的会话消息' },
-  { value: 'media', label: '文件与媒体缓存', description: '已缓存的图片与附件' },
+  {
+    value: 'autoMedia',
+    label: '自动缓存（图片/音频）',
+    description: '自动缓存的图片与音频，超出空间时自动清理'
+  },
+  {
+    value: 'manualMedia',
+    label: '已下载的媒体',
+    description: '手动下载或另存的文件，直到手动清除'
+  },
   { value: 'other', label: '其他缓存', description: '同步进度、草稿与最近搜索' }
 ];
 const LOCAL_CACHE_RANGE_OPTIONS = [
@@ -90,13 +99,16 @@ const LOCAL_CACHE_RANGE_OPTIONS = [
 
 const localCacheStats = reactive({
   messages: 0,
-  mediaCount: 0,
-  mediaBytes: 0,
+  autoMediaCount: 0,
+  autoMediaBytes: 0,
+  manualMediaCount: 0,
+  manualMediaBytes: 0,
   loading: false
 });
 const localCacheTypes = reactive({
   messages: true,
-  media: true,
+  autoMedia: true,
+  manualMedia: false,
   other: false
 });
 const localCacheRange = ref('all');
@@ -202,8 +214,10 @@ async function refreshLocalCacheOverview(options = {}) {
       listCachedRooms(userId)
     ]);
     localCacheStats.messages = messageCount;
-    localCacheStats.mediaCount = mediaStats.count;
-    localCacheStats.mediaBytes = mediaStats.bytes;
+    localCacheStats.autoMediaCount = Number(mediaStats.autoCount || 0);
+    localCacheStats.autoMediaBytes = Number(mediaStats.autoBytes || 0);
+    localCacheStats.manualMediaCount = Number(mediaStats.manualCount || 0);
+    localCacheStats.manualMediaBytes = Number(mediaStats.manualBytes || 0);
     if (options?.reloadRooms || !localCacheRooms.value.length) {
       await loadLocalCacheRooms(cachedRooms);
     }
@@ -256,8 +270,11 @@ async function clearSelectedLocalCache() {
   if (localCacheTypes.messages) {
     types.push('messages');
   }
-  if (localCacheTypes.media) {
-    types.push('media');
+  if (localCacheTypes.autoMedia) {
+    types.push('autoMedia');
+  }
+  if (localCacheTypes.manualMedia) {
+    types.push('manualMedia');
   }
   if (localCacheTypes.other) {
     types.push('other');
@@ -290,8 +307,11 @@ async function clearSelectedLocalCache() {
   if (types.includes('messages')) {
     typeLabels.push('聊天记录');
   }
-  if (types.includes('media')) {
-    typeLabels.push('文件与媒体缓存');
+  if (types.includes('autoMedia')) {
+    typeLabels.push('自动缓存（图片/音频）');
+  }
+  if (types.includes('manualMedia')) {
+    typeLabels.push('已下载的媒体');
   }
   if (types.includes('other')) {
     typeLabels.push('其他缓存');
@@ -300,8 +320,15 @@ async function clearSelectedLocalCache() {
     ? '所选会话的全部本地数据'
     : `${rangeLabel}之前的本地数据`;
   let confirmText = `确定清除${typeLabels.join('、')}吗？将清理${scopeText}，此操作不可恢复。`;
-  if (types.includes('messages') && !types.includes('media')) {
-    confirmText += '；未勾选“文件与媒体缓存”，对应附件缓存会保留';
+  if (
+    types.includes('messages') &&
+    !types.includes('autoMedia') &&
+    !types.includes('manualMedia')
+  ) {
+    confirmText += '；未勾选媒体缓存，对应附件缓存会保留';
+  }
+  if (types.includes('autoMedia') && !types.includes('manualMedia')) {
+    confirmText += '；未勾选“已下载的媒体”，已下载文件会保留';
   }
   if (types.includes('other') && !cutoff.all) {
     confirmText += '；“其他缓存”仅清理早于所选时间的数据';
@@ -322,7 +349,14 @@ async function clearSelectedLocalCache() {
   try {
     // Snapshot attachments of selected rooms before their messages are removed.
     let selectedRoomMediaUrls = [];
-    if (types.includes('media') && !(cutoff.all && allRoomsSelected)) {
+    const mediaTypes = [];
+    if (types.includes('autoMedia')) {
+      mediaTypes.push('auto');
+    }
+    if (types.includes('manualMedia')) {
+      mediaTypes.push('manual');
+    }
+    if (mediaTypes.length && !(cutoff.all && allRoomsSelected)) {
       const mediaRoomKeys = allRoomsSelected
         ? localCacheRooms.value.map((room) => room.key)
         : selectedKeys;
@@ -359,9 +393,13 @@ async function clearSelectedLocalCache() {
       removedMessages = Array.isArray(removed) ? removed : [];
     }
 
-    if (types.includes('media')) {
+    if (mediaTypes.length) {
       if (cutoff.all && allRoomsSelected) {
-        await clearMediaCache();
+        if (mediaTypes.length === 2) {
+          await clearMediaCache();
+        } else {
+          await clearMediaCache(mediaTypes[0]);
+        }
       } else {
         const urls = [
           ...new Set([
@@ -370,10 +408,18 @@ async function clearSelectedLocalCache() {
           ])
         ];
         if (urls.length) {
-          await deleteCachedMediaUrls(urls);
+          if (mediaTypes.length === 2) {
+            await deleteCachedMediaUrls(urls);
+          } else {
+            for (const kind of mediaTypes) {
+              await deleteCachedMediaUrls(urls, kind);
+            }
+          }
         }
         if (allRoomsSelected && !cutoff.all) {
-          await deleteCachedMediaBefore(cutoff.cutoffMs);
+          for (const kind of mediaTypes) {
+            await deleteCachedMediaBefore(cutoff.cutoffMs, kind);
+          }
         }
       }
     }
@@ -429,8 +475,11 @@ async function clearSelectedLocalCache() {
     if (types.includes('messages')) {
       summary.push(`${removedMessages.length} 条聊天记录`);
     }
-    if (types.includes('media')) {
-      summary.push('文件与媒体缓存');
+    if (types.includes('autoMedia')) {
+      summary.push('自动缓存（图片/音频）');
+    }
+    if (types.includes('manualMedia')) {
+      summary.push('已下载的媒体');
     }
     if (types.includes('other')) {
       summary.push('其他缓存');
@@ -928,12 +977,12 @@ async function changePassword() {
 						<span>本地缓存的聊天记录（条）</span>
 					</span>
 					<span class="cache-stat">
-						<strong>{{ localCacheStats.mediaCount }}</strong>
-						<span>媒体缓存（个）</span>
+						<strong>{{ localCacheStats.autoMediaCount }}</strong>
+						<span>自动缓存图片/音频（{{ formatCacheBytes(localCacheStats.autoMediaBytes) }}）</span>
 					</span>
 					<span class="cache-stat">
-						<strong>{{ formatCacheBytes(localCacheStats.mediaBytes) }}</strong>
-						<span>媒体缓存占用</span>
+						<strong>{{ localCacheStats.manualMediaCount }}</strong>
+						<span>已下载媒体（{{ formatCacheBytes(localCacheStats.manualMediaBytes) }}）</span>
 					</span>
 					<UiButton
 						variant="ghost"

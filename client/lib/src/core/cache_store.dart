@@ -31,14 +31,28 @@ class FileCacheStats {
 class CacheUsageStats {
   final int messageCount;
   final int roomCount;
+
+  /// Explicit manual downloads (survive logout until user clears).
   final int fileCount;
   final int fileBytes;
+
+  /// Automatically cached images (avatars / chat images).
+  final int autoImageCount;
+  final int autoImageBytes;
+
+  /// Automatically cached audio attachments.
+  final int autoAudioCount;
+  final int autoAudioBytes;
 
   const CacheUsageStats({
     this.messageCount = 0,
     this.roomCount = 0,
     this.fileCount = 0,
     this.fileBytes = 0,
+    this.autoImageCount = 0,
+    this.autoImageBytes = 0,
+    this.autoAudioCount = 0,
+    this.autoAudioBytes = 0,
   });
 }
 
@@ -46,11 +60,12 @@ class CacheStore {
   CacheStore({
     FlutterSecureStorage? secureStorage,
     MessageDatabase? messageDatabase,
-  })  : _secure = secureStorage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(encryptedSharedPreferences: true),
-            ),
-        _db = messageDatabase ?? MessageDatabase();
+  }) : _secure =
+           secureStorage ??
+           const FlutterSecureStorage(
+             aOptions: AndroidOptions(encryptedSharedPreferences: true),
+           ),
+       _db = messageDatabase ?? MessageDatabase();
 
   final FlutterSecureStorage _secure;
   final MessageDatabase _db;
@@ -86,7 +101,8 @@ class CacheStore {
   String _cachedSessionKey(String serverUrl) =>
       '${_prefix(serverUrl)}cachedSession';
 
-  Future<String?> getServerUrl() async => (await _prefs()).getString(serverUrlKey);
+  Future<String?> getServerUrl() async =>
+      (await _prefs()).getString(serverUrlKey);
 
   Future<void> setServerUrl(String? value) async {
     final p = await _prefs();
@@ -97,7 +113,8 @@ class CacheStore {
     }
   }
 
-  Future<String?> getDeviceId() async => (await _prefs()).getString(deviceIdKey);
+  Future<String?> getDeviceId() async =>
+      (await _prefs()).getString(deviceIdKey);
 
   Future<void> setDeviceId(String value) async =>
       (await _prefs()).setString(deviceIdKey, value);
@@ -276,41 +293,35 @@ class CacheStore {
   Future<String?> getLastSyncTime(
     String serverUrl, {
     required int userId,
-  }) async =>
-      _getMetaString(serverUrl, userId, 'lastSyncTime');
+  }) async => _getMetaString(serverUrl, userId, 'lastSyncTime');
 
   Future<void> setLastSyncTime(
     String serverUrl,
     String? value, {
     required int userId,
-  }) async =>
-      _setMetaString(serverUrl, userId, 'lastSyncTime', value);
+  }) async => _setMetaString(serverUrl, userId, 'lastSyncTime', value);
 
   Future<String?> getBootstrapEtag(
     String serverUrl, {
     required int userId,
-  }) async =>
-      _getMetaString(serverUrl, userId, 'bootstrapEtag');
+  }) async => _getMetaString(serverUrl, userId, 'bootstrapEtag');
 
   Future<void> setBootstrapEtag(
     String serverUrl,
     String? value, {
     required int userId,
-  }) async =>
-      _setMetaString(serverUrl, userId, 'bootstrapEtag', value);
+  }) async => _setMetaString(serverUrl, userId, 'bootstrapEtag', value);
 
   Future<String?> getBootstrapJson(
     String serverUrl, {
     required int userId,
-  }) async =>
-      _getMetaString(serverUrl, userId, 'bootstrapJson');
+  }) async => _getMetaString(serverUrl, userId, 'bootstrapJson');
 
   Future<void> setBootstrapJson(
     String serverUrl,
     String value, {
     required int userId,
-  }) async =>
-      _setMetaString(serverUrl, userId, 'bootstrapJson', value);
+  }) async => _setMetaString(serverUrl, userId, 'bootstrapJson', value);
 
   /// Lightweight session metadata (never includes the token) used to keep the
   /// user signed in when the app starts offline.
@@ -360,9 +371,7 @@ class CacheStore {
   List<Message> _messagesFromCachedMaps(List<Map<String, dynamic>> maps) =>
       maps.map(_messageFromCachedMap).toList();
 
-  List<Map<String, dynamic>> _encodeMessagesForCache(
-    List<Message> messages,
-  ) {
+  List<Map<String, dynamic>> _encodeMessagesForCache(List<Message> messages) {
     final capped = messages.length > _maxCachedMessagesPerRoom
         ? messages.sublist(messages.length - _maxCachedMessagesPerRoom)
         : messages;
@@ -421,9 +430,7 @@ class CacheStore {
     final saved = await _db.saveMessages(serverUrl, userId, roomKey, list);
     if (saved) {
       try {
-        await (await _prefs()).remove(
-          _messagesKey(serverUrl, userId, roomKey),
-        );
+        await (await _prefs()).remove(_messagesKey(serverUrl, userId, roomKey));
       } catch (_) {}
       return;
     }
@@ -584,10 +591,7 @@ class CacheStore {
   }
 
   /// Total number of persisted messages for [userId].
-  Future<int> countAllMessages(
-    String serverUrl, {
-    required int userId,
-  }) async {
+  Future<int> countAllMessages(String serverUrl, {required int userId}) async {
     if (await _migrateLegacyMessages(serverUrl, userId)) {
       final res = await _db.countAllMessages(serverUrl, userId);
       if (res.available) return res.value ?? 0;
@@ -635,8 +639,8 @@ class CacheStore {
       final kept = dropAll
           ? const <Map<String, dynamic>>[]
           : maps
-              .where((m) => !_isCachedMessageBefore(m, cutoff!))
-              .toList(growable: false);
+                .where((m) => !_isCachedMessageBefore(m, cutoff!))
+                .toList(growable: false);
       final drop = maps.length - kept.length;
       if (drop <= 0) continue;
       removed += drop;
@@ -762,10 +766,7 @@ class CacheStore {
 
   /// Drops sync metadata (cursor, last sync time, bootstrap etag/snapshot) for
   /// [userId] while keeping message history and global preferences.
-  Future<void> clearOtherCache(
-    String serverUrl, {
-    required int userId,
-  }) async {
+  Future<void> clearOtherCache(String serverUrl, {required int userId}) async {
     const suffixes = <String>[
       'syncCursor',
       'lastSyncTime',

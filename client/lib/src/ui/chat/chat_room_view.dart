@@ -186,8 +186,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   void _restoreDraftForRoom(String roomKey) {
     final token = ++_draftLoadToken;
-    _draftStorageKey =
-        roomKey.isEmpty ? '' : _composerDraftKey(_controller, roomKey);
+    _draftStorageKey = roomKey.isEmpty
+        ? ''
+        : _composerDraftKey(_controller, roomKey);
     final key = _draftStorageKey;
     if (key.isEmpty) {
       _setComposerText('');
@@ -507,9 +508,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           continue;
         }
         final size = await File(path).length();
-        converted.add(
-          PlatformFile(name: displayName, path: path, size: size),
-        );
+        converted.add(PlatformFile(name: displayName, path: path, size: size));
       } catch (e) {
         problems.add('$displayName：无法读取文件（${_errorTextOf(e)}）');
       }
@@ -990,9 +989,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         children: [
           body,
           if (_dragOverlayVisible)
-            Positioned.fill(
-              child: IgnorePointer(child: _buildDropOverlay(c)),
-            ),
+            Positioned.fill(child: IgnorePointer(child: _buildDropOverlay(c))),
         ],
       ),
     );
@@ -1241,7 +1238,8 @@ class _ChatHeaderState extends State<_ChatHeader> {
   @override
   void didUpdateWidget(covariant _ChatHeader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.room.roomKey != widget.room.roomKey) {
+    if (oldWidget.room.roomKey != widget.room.roomKey ||
+        (widget.isCompact && !oldWidget.isCompact)) {
       _menuPortal.hide();
       _menuOpen = false;
       _titleHover = false;
@@ -1249,6 +1247,7 @@ class _ChatHeaderState extends State<_ChatHeader> {
   }
 
   void _toggleMenu() {
+    if (widget.isCompact) return;
     if (_menuOpen) {
       _closeMenu();
       return;
@@ -1443,15 +1442,17 @@ class _ChatHeaderState extends State<_ChatHeader> {
               Expanded(
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: CompositedTransformTarget(
-                    link: _menuLink,
-                    child: OverlayPortal(
-                      controller: _menuPortal,
-                      overlayChildBuilder: (overlayContext) =>
-                          _buildMenuOverlay(c, isDm),
-                      child: _buildTitleButton(c, title, subtitle),
-                    ),
-                  ),
+                  child: widget.isCompact
+                      ? _buildStaticTitle(c, title, subtitle)
+                      : CompositedTransformTarget(
+                          link: _menuLink,
+                          child: OverlayPortal(
+                            controller: _menuPortal,
+                            overlayChildBuilder: (overlayContext) =>
+                                _buildMenuOverlay(c, isDm),
+                            child: _buildTitleButton(c, title, subtitle),
+                          ),
+                        ),
                 ),
               ),
               if (wsBadge != null) ...[const SizedBox(width: 6), wsBadge],
@@ -1529,19 +1530,50 @@ class _ChatHeaderState extends State<_ChatHeader> {
                   },
                 ),
               ],
-              _HeaderIconButton(
-                icon: Icons.more_horiz_rounded,
-                tooltip: isDm ? '私信设置' : '群设置',
-                onTap: widget.onOpenSidePanel == null
-                    ? null
-                    : () {
-                        _closeMenu();
-                        widget.onOpenSidePanel?.call('settings');
-                      },
-              ),
+              if (widget.isCompact)
+                _HeaderIconButton(
+                  icon: Icons.more_horiz_rounded,
+                  tooltip: isDm ? '私聊设置' : '群聊设置',
+                  onTap: widget.onOpenSidePanel == null
+                      ? null
+                      : () {
+                          _closeMenu();
+                          widget.onOpenSidePanel?.call('settings');
+                        },
+                ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildStaticTitle(FlatColors c, String title, String subtitle) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+              color: c.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted),
+          ),
+        ],
       ),
     );
   }
@@ -1656,6 +1688,11 @@ class _ChatHeaderState extends State<_ChatHeader> {
         const _SidePanelItem('群公告', Icons.campaign_outlined, 'announcement'),
         const _SidePanelItem('群主页', Icons.home_outlined, 'home'),
       ],
+      _SidePanelItem(
+        isDm ? '私聊设置' : '群聊设置',
+        Icons.settings_outlined,
+        'settings',
+      ),
     ];
 
     return Container(

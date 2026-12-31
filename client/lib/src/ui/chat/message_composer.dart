@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models.dart';
 import '../../core/pending_attachments.dart';
 import '../../state/app_controller.dart';
+import '../cached_image.dart';
 import '../theme.dart';
 import 'message_list.dart' show messageSnippet;
 
@@ -221,9 +222,8 @@ class _MessageComposerState extends State<MessageComposer> {
   }
 
   /// 发送被待发送附件阻塞时的原因；可发送时为空。
-  String get _pendingBlockReason => widget.disabled
-      ? ''
-      : pendingSendBlockReason(widget.pendingAttachments);
+  String get _pendingBlockReason =>
+      widget.disabled ? '' : pendingSendBlockReason(widget.pendingAttachments);
 
   String get _placeholderText {
     if (widget.disabled) return '选择会话后开始聊天';
@@ -390,9 +390,7 @@ class _MessageComposerState extends State<MessageComposer> {
     var start = sel.isValid
         ? sel.start.clamp(0, text.length).toInt()
         : text.length;
-    var end = sel.isValid
-        ? sel.end.clamp(0, text.length).toInt()
-        : text.length;
+    var end = sel.isValid ? sel.end.clamp(0, text.length).toInt() : text.length;
     if (start > end) {
       final tmp = start;
       start = end;
@@ -415,8 +413,9 @@ class _MessageComposerState extends State<MessageComposer> {
   }
 
   void _pickMember(UserInfo member) {
-    final name =
-        member.displayName.isNotEmpty ? member.displayName : member.username;
+    final name = member.displayName.isNotEmpty
+        ? member.displayName
+        : member.username;
     if (name.isEmpty) return;
     if (!_selectedMentionIds.contains(member.id)) {
       _selectedMentionIds.add(member.id);
@@ -447,7 +446,8 @@ class _MessageComposerState extends State<MessageComposer> {
       ].where((n) => n.isNotEmpty).map((n) => '@$n');
       if (names.any(value.contains)) ids.add(id);
     }
-    final mentionAll = _isGroup &&
+    final mentionAll =
+        _isGroup &&
         _canMentionAll &&
         _mentionAllPicked &&
         value.contains('@全体成员');
@@ -485,12 +485,12 @@ class _MessageComposerState extends State<MessageComposer> {
       return KeyEventResult.ignored;
     }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final isEnter = event.logicalKey == LogicalKeyboardKey.enter ||
+    final isEnter =
+        event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter;
     if (!isEnter || _isComposing) return KeyEventResult.ignored;
     final keyboard = HardwareKeyboard.instance;
-    final withModifier =
-        keyboard.isControlPressed || keyboard.isMetaPressed;
+    final withModifier = keyboard.isControlPressed || keyboard.isMetaPressed;
     if (_sendMode == 'ctrl-enter') {
       if (withModifier) {
         _submit();
@@ -518,10 +518,12 @@ class _MessageComposerState extends State<MessageComposer> {
     final c = FlatColors.of(context);
     final padH = widget.isCompact ? 10.0 : 16.0;
     final padBottom = widget.isCompact ? 10.0 : 12.0;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context) ||
+    final reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
-    final animDuration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
+    final animDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
     final pending = widget.pendingAttachments;
 
     return Container(
@@ -675,8 +677,8 @@ class _MessageComposerState extends State<MessageComposer> {
     final hint = uploading
         ? '附件上传中…（可继续输入或引用，上传完成后点击发送）'
         : failed
-            ? '请先重试或移除上传失败的附件，再点击发送'
-            : '点击发送后按加入顺序逐条发送，文字与引用放在第一条';
+        ? '请先重试或移除上传失败的附件，再点击发送'
+        : '点击发送后按加入顺序逐条发送，文字与引用放在第一条';
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
       decoration: BoxDecoration(
@@ -730,19 +732,20 @@ class _MessageComposerState extends State<MessageComposer> {
 
   Widget _buildPendingItem(FlatColors c, PendingAttachment item) {
     final att = item.attachment;
-    final isImage = item.isReady &&
+    final isImage =
+        item.isReady &&
         att != null &&
         att.type.toLowerCase().startsWith('image/') &&
         _attachmentUrl(att).isNotEmpty;
     final imageSrc = isImage ? _attachmentUrl(att) : '';
     final meta = item.isFailed
         ? (item.error != null && item.error!.trim().isNotEmpty
-            ? item.error!.trim()
-            : '上传失败')
+              ? item.error!.trim()
+              : '上传失败')
         : item.isReady
-            ? '${formatPendingSize(item.size)} · 已就绪，等待发送'
-            : '${formatPendingSize(item.size)} · 上传中…'
-                '${item.progress != null ? ' ${(item.progress! * 100).round()}%' : ''}';
+        ? '${formatPendingSize(item.size)} · 已就绪，等待发送'
+        : '${formatPendingSize(item.size)} · 上传中…'
+              '${item.progress != null ? ' ${(item.progress! * 100).round()}%' : ''}';
     final statusColor = item.isFailed
         ? c.danger
         : (item.isReady ? c.textMuted : c.accent);
@@ -764,8 +767,8 @@ class _MessageComposerState extends State<MessageComposer> {
                   width: 36,
                   height: 36,
                   child: isImage
-                      ? Image.network(
-                          imageSrc,
+                      ? Image(
+                          image: cachedImageProvider(imageSrc),
                           width: 36,
                           height: 36,
                           fit: BoxFit.cover,
@@ -898,8 +901,9 @@ class _MessageComposerState extends State<MessageComposer> {
   Widget _buildReplySlot(FlatColors c) {
     final target = widget.replyTarget;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 180);
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
     return AnimatedSize(
       duration: duration,
       curve: Curves.easeOutCubic,
@@ -1005,7 +1009,9 @@ class _MessageComposerState extends State<MessageComposer> {
 
   Widget _buildToolbar(FlatColors c) {
     final attachEnabled =
-        _canAttach && !widget.pendingAttachments.hasUploading && !widget.disabled;
+        _canAttach &&
+        !widget.pendingAttachments.hasUploading &&
+        !widget.disabled;
     final attachTip = !_canAttach
         ? '当前站点未启用文件上传'
         : (widget.pendingAttachments.hasUploading ? '附件上传中…' : '');
@@ -1070,11 +1076,7 @@ class _MessageComposerState extends State<MessageComposer> {
           autocorrect: false,
           cursorColor: c.accent,
           cursorWidth: 1.6,
-          style: TextStyle(
-            fontSize: 14.5,
-            height: 1.55,
-            color: c.textPrimary,
-          ),
+          style: TextStyle(fontSize: 14.5, height: 1.55, color: c.textPrimary),
           decoration: InputDecoration(
             isCollapsed: true,
             border: InputBorder.none,
@@ -1513,7 +1515,6 @@ class _MessageComposerState extends State<MessageComposer> {
       ),
     );
   }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -1531,7 +1532,7 @@ class _Pressable extends StatefulWidget {
   final VoidCallback? onTap;
   final bool enabled;
   final Widget Function(BuildContext context, bool hovered, bool pressed)
-      builder;
+  builder;
 
   @override
   State<_Pressable> createState() => _PressableState();
@@ -1595,13 +1596,13 @@ class _TrayAction extends StatelessWidget {
           scale: down && !reduce ? 0.96 : 1.0,
           duration: reduce ? Duration.zero : const Duration(milliseconds: 90),
           child: AnimatedContainer(
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 120),
+            duration: reduce
+                ? Duration.zero
+                : const Duration(milliseconds: 120),
             margin: const EdgeInsets.only(left: 2),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
             decoration: BoxDecoration(
-              color: hover
-                  ? color.withValues(alpha: 0.12)
-                  : Colors.transparent,
+              color: hover ? color.withValues(alpha: 0.12) : Colors.transparent,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -1824,4 +1825,3 @@ class _MediaSheetAction extends StatelessWidget {
     );
   }
 }
-

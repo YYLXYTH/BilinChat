@@ -3,13 +3,18 @@
 // browsing, SSR or non-secure contexts simply behave as "no local cache".
 
 const DB_NAME = "bilinchat-local";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const MESSAGES_STORE = "messages";
 const META_STORE = "meta";
+const MEDIA_META_STORE = "mediaMeta";
 const MAX_STORED_MESSAGES = 400;
+const AUTO_MEDIA_CACHE_BUDGET_BYTES = 100 * 1024 * 1024;
 
-export const MEDIA_CACHE_NAME = "bilinchat-media-v1";
+export const MEDIA_CACHE_NAME = "bilinchat-media-v2";
 export const MEDIA_CACHE_HEADER = "x-bilinchat-cached-at";
+export const MEDIA_CACHE_KIND_HEADER = "x-bilinchat-cache-kind";
+export const MEDIA_CACHE_KIND_AUTO = "auto";
+export const MEDIA_CACHE_KIND_MANUAL = "manual";
 
 let dbPromise = null;
 
@@ -56,6 +61,13 @@ function openDb() {
 				}
 				if (!db.objectStoreNames.contains(META_STORE)) {
 					db.createObjectStore(META_STORE, { keyPath: "key" });
+				}
+				if (!db.objectStoreNames.contains(MEDIA_META_STORE)) {
+					const mediaStore = db.createObjectStore(MEDIA_META_STORE, {
+						keyPath: "url",
+					});
+					mediaStore.createIndex("kind", "kind", { unique: false });
+					mediaStore.createIndex("cachedAt", "cachedAt", { unique: false });
 				}
 			} catch {
 				// ignore schema errors; the open request will fail or be unusable
@@ -586,22 +598,78 @@ export function normalizeMediaUrl(url) {
 	}
 }
 
+function normalizeMediaKind(kind) {
+	return kind === MEDIA_CACHE_KIND_AUTO || kind === MEDIA_CACHE_KIND_MANUAL
+		? kind
+		: "";
+}
+
+export function normalizeManualMediaUrl(url) {
+	const normalized = normalizeMediaUrl(url);
+	if (!normalized) {
+		return "";
+	}
+	try {
+		const parsed = new URL(normalized);
+		if (parsed.searchParams.get("download") === "1") {
+			parsed.searchParams.delete("download");
+			return parsed.href;
+		}
+	} catch {
+		// keep normalized url
+	}
+	return normalized;
+}
+
 function mediaUrlVariants(url) {
 	const normalized = normalizeMediaUrl(url);
 	if (!normalized) {
 		return [];
 	}
-	const variants = [normalized];
+	const variants = new Set([normalized]);
 	try {
 		const parsed = new URL(normalized);
-		parsed.searchParams.set("download", "1");
+		if (parsed.searchParams.get("download") === "1") {
+			parsed.searchParams.delete("download");
+		} else {
+			parsed.searchParams.set("download", "1");
+		}
 		if (parsed.href !== normalized) {
-			variants.push(parsed.href);
+			variants.add(parsed.href);
 		}
 	} catch {
 		// keep the plain normalized url only
 	}
-	return variants;
+	return [...variants];
+}
+
+function mediaResponseKind(response, url) {
+	const header = String(
+		response?.headers?.get(MEDIA_CACHE_KIND_HEADER) || "",
+	)
+		.trim()
+		.toLowerCase();
+	if (
+		header === MEDIA_CACHE_KIND_AUTO ||
+		header === MEDIA_CACHE_KIND_MANUAL
+	) {
+		return header;
+	}
+	try {
+		const parsed = new URL(String(url || response?.url || ""));
+		if (parsed.searchParams.get("download") === "1") {
+			return MEDIA_CACHE_KIND_MANUAL;
+		}
+	} catch {
+		// fall through to content type sniffing
+	}
+	const type = String(response?.headers?.get("content-type") || "")
+		.split(";")[0]
+		.trim()
+		.toLowerCase();
+	return type.startsWith("image/") || type.startsWith("audio/")
+		? MEDIA_CACHE_KIND_AUTO
+		: MEDIA_CACHE_KIND_MANUAL;
 }
 
 async function openMediaCache() {
@@ -615,9 +683,359 @@ async function openMediaCache() {
 	}
 }
 
-export async function deleteCachedMediaUrls(urls) {
+async function getMediaMeta(url) {
+	try {
+		const normalized = normalizeMediaUrl(url);
+		if (!normalized) {
+			return null;
+		}
+		const record = await withTransaction(
+			[MEDIA_META_STORE],
+			"readonly",
+			(tx) =>
+				requestToPromise(tx.objectStore(MEDIA_META_STORE).get(normalized)),
+		);
+		return record || null;
+	} catch {
+		return null;
+	}
+}
+
+async function putMediaMeta(record) {
+	try {
+		if (!record?.url) {
+			return false;
+		}
+		const result = await withTransaction(
+			[MEDIA_META_STORE],
+			"readwrite",
+			async (tx) => {
+				tx.objectStore(MEDIA_META_STORE).put(record);
+				return true;
+			},
+		);
+		return result === true;
+	} catch {
+		return false;
+	}
+}
+
+async function deleteMediaMetaKeys(keys, kind = "") {
+	try {
+		if (!canUseIndexedDb()) {
+			return false;
+		}
+		const targetKind = normalizeMediaKind(kind);
+		const targets = new Set();
+		for (const key of keys || []) {
+			const value = String(key || "").trim();
+			if (value) {
+				targets.add(value);
+			}
+		}
+		if (!targets.size) {
+			return true;
+		}
+		const result = await withTransaction(
+			[MEDIA_META_STORE],
+			"readwrite",
+			async (tx) => {
+				const store = tx.objectStore(MEDIA_META_STORE);
+				for (const target of targets) {
+					if (!targetKind) {
+						store.delete(target);
+						continue;
+					}
+					const record = await requestToPromise(store.get(target));
+					if (record?.kind === targetKind) {
+						store.delete(target);
+					}
+				}
+				return true;
+			},
+		);
+		return result === true;
+	} catch {
+		return false;
+	}
+}
+
+async function deleteMediaMetaUrls(urls, kind = "") {
+	const targets = new Set();
+	for (const url of urls || []) {
+		for (const variant of mediaUrlVariants(url)) {
+			targets.add(variant);
+		}
+	}
+	return deleteMediaMetaKeys([...targets], kind);
+}
+
+async function clearMediaMetadata(kind = "") {
+	try {
+		if (!canUseIndexedDb()) {
+			return false;
+		}
+		const targetKind = normalizeMediaKind(kind);
+		const result = await withTransaction(
+			[MEDIA_META_STORE],
+			"readwrite",
+			async (tx) => {
+				const store = tx.objectStore(MEDIA_META_STORE);
+				if (!targetKind) {
+					store.clear();
+					return true;
+				}
+				const records = await requestToPromise(store.getAll());
+				for (const record of Array.isArray(records) ? records : []) {
+					if (record?.kind === targetKind) {
+						store.delete(record.url);
+					}
+				}
+				return true;
+			},
+		);
+		return result === true;
+	} catch {
+		return false;
+	}
+}
+
+async function getAllMediaMeta() {
+	try {
+		const records = await withTransaction(
+			[MEDIA_META_STORE],
+			"readonly",
+			(tx) => requestToPromise(tx.objectStore(MEDIA_META_STORE).getAll()),
+		);
+		return Array.isArray(records) ? records : [];
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Persist an explicitly downloaded media file as a manual Cache API entry
+ * (never auto-evicted). Accepts a Response, Blob, ArrayBuffer or typed array.
+ */
+export async function saveManualMedia(url, input, options = {}) {
+	try {
+		const targetUrl =
+			normalizeManualMediaUrl(url) || normalizeMediaUrl(url);
+		if (!targetUrl || !input) {
+			return null;
+		}
+		let blob = null;
+		let contentType = String(options?.contentType || "").trim();
+		if (typeof Blob !== "undefined" && input instanceof Blob) {
+			blob = input;
+			if (!contentType) {
+				contentType = input.type || "";
+			}
+		} else if (
+			typeof input === "object" &&
+			typeof input.blob === "function"
+		) {
+			if (!contentType) {
+				contentType = input.headers?.get("content-type") || "";
+			}
+			blob = await input.clone().blob();
+		} else if (
+			typeof ArrayBuffer !== "undefined" &&
+			input instanceof ArrayBuffer
+		) {
+			blob = new Blob([input], { type: contentType });
+		} else if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(input)) {
+			blob = new Blob([input], { type: contentType });
+		}
+		if (!blob) {
+			return null;
+		}
+		if (!contentType) {
+			contentType = blob.type || "application/octet-stream";
+		}
+		const cache = await openMediaCache();
+		if (!cache) {
+			return null;
+		}
+		const now = Date.now();
+		const variants = mediaUrlVariants(targetUrl);
+		for (const variant of variants) {
+			if (variant === targetUrl) {
+				continue;
+			}
+			try {
+				await cache.delete(variant);
+			} catch {
+				// keep writing the canonical entry
+			}
+		}
+		const headers = new Headers();
+		headers.set("Content-Type", contentType);
+		headers.set("Content-Length", String(Number(blob.size || 0)));
+		headers.set(MEDIA_CACHE_HEADER, String(now));
+		headers.set(MEDIA_CACHE_KIND_HEADER, MEDIA_CACHE_KIND_MANUAL);
+		const response = new Response(blob, {
+			status: 200,
+			statusText: "OK",
+			headers,
+		});
+		await cache.put(new Request(targetUrl), response);
+		const meta = {
+			url: targetUrl,
+			kind: MEDIA_CACHE_KIND_MANUAL,
+			contentType,
+			bytes: Number(blob.size || 0),
+			cachedAt: now,
+			lastAccessAt: now,
+		};
+		await putMediaMeta(meta);
+		await deleteMediaMetaKeys(
+			variants.filter((variant) => variant !== targetUrl),
+		);
+		return meta;
+	} catch {
+		return null;
+	}
+}
+
+export async function getCachedMediaResponse(url) {
+	try {
+		const cache = await openMediaCache();
+		if (!cache) {
+			return null;
+		}
+		const ordered = [];
+		const canonical = normalizeManualMediaUrl(url);
+		if (canonical) {
+			ordered.push(canonical);
+		}
+		for (const variant of mediaUrlVariants(url)) {
+			if (!ordered.includes(variant)) {
+				ordered.push(variant);
+			}
+		}
+		for (const target of ordered) {
+			try {
+				const response = await cache.match(target);
+				if (response) {
+					return response;
+				}
+			} catch {
+				// try next variant
+			}
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+export async function getCachedMediaEntry(url) {
+	try {
+		const response = await getCachedMediaResponse(url);
+		if (!response) {
+			return null;
+		}
+		const normalized = normalizeMediaUrl(response.url || url) || String(url);
+		const meta =
+			(await getMediaMeta(normalized)) ||
+			(await getMediaMeta(normalizeManualMediaUrl(normalized)));
+		const bytes = await responseBytes(response);
+		const cachedAtHeader = Number(
+			response.headers?.get(MEDIA_CACHE_HEADER) || 0,
+		);
+		const cachedAt = Number.isFinite(meta?.cachedAt)
+			? Number(meta.cachedAt)
+			: Number.isFinite(cachedAtHeader) && cachedAtHeader > 0
+				? cachedAtHeader
+				: 0;
+		const lastAccessAt = Number.isFinite(meta?.lastAccessAt)
+			? Number(meta.lastAccessAt)
+			: cachedAt;
+		return {
+			url: normalized,
+			kind: meta?.kind || mediaResponseKind(response, normalized),
+			contentType:
+				response.headers?.get("content-type") || meta?.contentType || "",
+			bytes,
+			cachedAt,
+			lastAccessAt,
+		};
+	} catch {
+		return null;
+	}
+}
+
+export async function getManualMediaEntry(url) {
+	const entry = await getCachedMediaEntry(url);
+	return entry?.kind === MEDIA_CACHE_KIND_MANUAL ? entry : null;
+}
+
+export async function isCachedMedia(url, kind = "") {
+	const entry = await getCachedMediaEntry(url);
+	if (!entry) {
+		return false;
+	}
+	const targetKind = normalizeMediaKind(kind);
+	return !targetKind || entry.kind === targetKind;
+}
+
+export async function updateMediaLastAccessAt(url, time = Date.now()) {
+	try {
+		const response = await getCachedMediaResponse(url);
+		if (!response) {
+			return false;
+		}
+		const normalized =
+			normalizeManualMediaUrl(response.url || url) ||
+			normalizeMediaUrl(url);
+		if (!normalized) {
+			return false;
+		}
+		const stampNumber = Number(time);
+		const stamp =
+			Number.isFinite(stampNumber) && stampNumber > 0
+				? stampNumber
+				: Date.now();
+		const existing =
+			(await getMediaMeta(normalized)) ||
+			(await getMediaMeta(normalizeManualMediaUrl(normalized))) ||
+			{};
+		const cachedAtHeader = Number(
+			response.headers?.get(MEDIA_CACHE_HEADER) || 0,
+		);
+		const cachedAt = Number.isFinite(existing.cachedAt)
+			? Number(existing.cachedAt)
+			: Number.isFinite(cachedAtHeader) && cachedAtHeader > 0
+				? cachedAtHeader
+				: stamp;
+		const bytesHeader = Number(response.headers?.get("content-length") || 0);
+		const bytes =
+			Number.isFinite(existing.bytes) && existing.bytes > 0
+				? Number(existing.bytes)
+				: Number.isFinite(bytesHeader) && bytesHeader > 0
+					? bytesHeader
+					: await responseBytes(response);
+		return await putMediaMeta({
+			url: normalized,
+			kind: existing.kind || mediaResponseKind(response, normalized),
+			contentType:
+				existing.contentType ||
+				response.headers?.get("content-type") ||
+				"",
+			bytes,
+			cachedAt,
+			lastAccessAt: stamp,
+		});
+	} catch {
+		return false;
+	}
+}
+
+export async function deleteCachedMediaUrls(urls, kind = "") {
 	try {
 		const list = Array.isArray(urls) ? urls : [urls];
+		const targetKind = normalizeMediaKind(kind);
 		const targets = new Set();
 		for (const url of list) {
 			for (const variant of mediaUrlVariants(url)) {
@@ -627,34 +1045,175 @@ export async function deleteCachedMediaUrls(urls) {
 		if (!targets.size) {
 			return 0;
 		}
-		const cache = await openMediaCache();
-		if (!cache) {
-			return 0;
-		}
 		let deleted = 0;
-		for (const target of targets) {
-			try {
-				if (await cache.delete(target)) {
-					deleted += 1;
+		const cache = await openMediaCache();
+		if (cache) {
+			for (const target of targets) {
+				try {
+					if (targetKind) {
+						const response = await cache.match(target);
+						if (
+							!response ||
+							mediaResponseKind(response, target) !== targetKind
+						) {
+							continue;
+						}
+					}
+					if (await cache.delete(target)) {
+						deleted += 1;
+					}
+				} catch {
+					// keep deleting the rest
 				}
-			} catch {
-				// keep deleting the rest
 			}
 		}
+		await deleteMediaMetaUrls(
+			list.map((url) => normalizeMediaUrl(url)).filter(Boolean),
+			targetKind,
+		);
 		return deleted;
 	} catch {
 		return 0;
 	}
 }
 
-export async function clearMediaCache() {
-	if (!canUseCacheStorage()) {
+export async function clearMediaCache(kind = "") {
+	const targetKind = normalizeMediaKind(kind);
+	try {
+		if (!targetKind) {
+			let deleted = false;
+			if (canUseCacheStorage()) {
+				try {
+					deleted = await caches.delete(MEDIA_CACHE_NAME);
+				} catch {
+					deleted = false;
+				}
+			}
+			await clearMediaMetadata("");
+			return deleted;
+		}
+		let deletedCount = 0;
+		const cache = await openMediaCache();
+		if (cache) {
+			const requests = await cache.keys();
+			for (const request of requests) {
+				try {
+					const response = await cache.match(request);
+					if (!response) {
+						continue;
+					}
+					if (
+						mediaResponseKind(response, request.url) !== targetKind
+					) {
+						continue;
+					}
+					if (await cache.delete(request)) {
+						deletedCount += 1;
+					}
+				} catch {
+					// keep deleting the rest
+				}
+			}
+		}
+		await clearMediaMetadata(targetKind);
+		return deletedCount > 0;
+	} catch {
+		await clearMediaMetadata(targetKind);
 		return false;
 	}
+}
+
+export async function clearAutoMediaCache() {
+	return clearMediaCache(MEDIA_CACHE_KIND_AUTO);
+}
+
+export async function clearManualMediaCache() {
+	return clearMediaCache(MEDIA_CACHE_KIND_MANUAL);
+}
+
+export async function pruneAutoMediaCache(
+	budgetBytes = AUTO_MEDIA_CACHE_BUDGET_BYTES,
+) {
 	try {
-		return await caches.delete(MEDIA_CACHE_NAME);
+		const limit = Number(budgetBytes);
+		if (!Number.isFinite(limit) || limit <= 0) {
+			return 0;
+		}
+		const cache = await openMediaCache();
+		if (!cache) {
+			return 0;
+		}
+		const metaList = await getAllMediaMeta();
+		const metaByUrl = new Map();
+		for (const record of metaList) {
+			if (record?.url) {
+				metaByUrl.set(record.url, record);
+			}
+		}
+		const requests = await cache.keys();
+		const entries = [];
+		let total = 0;
+		for (const request of requests) {
+			try {
+				const response = await cache.match(request);
+				if (!response) {
+					continue;
+				}
+				if (
+					mediaResponseKind(response, request.url) !==
+					MEDIA_CACHE_KIND_AUTO
+				) {
+					continue;
+				}
+				const bytes = await responseBytes(response);
+				const meta =
+					metaByUrl.get(request.url) ||
+					metaByUrl.get(normalizeManualMediaUrl(request.url));
+				const cachedAt = Number(
+					response.headers?.get(MEDIA_CACHE_HEADER) || 0,
+				);
+				const lastAccessAt =
+					Number(meta?.lastAccessAt) ||
+					(Number.isFinite(cachedAt) && cachedAt > 0
+						? cachedAt
+						: 0);
+				total += bytes;
+				entries.push({
+					request,
+					url: request.url,
+					bytes,
+					lastAccessAt,
+				});
+			} catch {
+				// skip unreadable entries
+			}
+		}
+		if (total <= limit) {
+			return 0;
+		}
+		entries.sort(
+			(left, right) =>
+				left.lastAccessAt - right.lastAccessAt ||
+				left.url.localeCompare(right.url),
+		);
+		let deleted = 0;
+		for (const entry of entries) {
+			if (total <= limit) {
+				break;
+			}
+			try {
+				if (await cache.delete(entry.request)) {
+					deleted += 1;
+					total -= entry.bytes;
+					await deleteMediaMetaKeys([entry.url]);
+				}
+			} catch {
+				// keep pruning the rest
+			}
+		}
+		return deleted;
 	} catch {
-		return false;
+		return 0;
 	}
 }
 
@@ -679,29 +1238,55 @@ async function responseBytes(response) {
 }
 
 export async function getMediaCacheStats() {
+	const empty = {
+		count: 0,
+		bytes: 0,
+		autoCount: 0,
+		autoBytes: 0,
+		manualCount: 0,
+		manualBytes: 0,
+		auto: { count: 0, bytes: 0 },
+		manual: { count: 0, bytes: 0 },
+	};
 	try {
 		const cache = await openMediaCache();
 		if (!cache) {
-			return { count: 0, bytes: 0 };
+			return empty;
 		}
 		const requests = await cache.keys();
-		let count = 0;
-		let bytes = 0;
+		const stats = {
+			...empty,
+			auto: { count: 0, bytes: 0 },
+			manual: { count: 0, bytes: 0 },
+		};
 		for (const request of requests) {
 			try {
 				const response = await cache.match(request);
 				if (!response) {
 					continue;
 				}
-				count += 1;
-				bytes += await responseBytes(response);
+				const bytes = await responseBytes(response);
+				const kind = mediaResponseKind(response, request.url);
+				if (kind === MEDIA_CACHE_KIND_MANUAL) {
+					stats.manual.count += 1;
+					stats.manual.bytes += bytes;
+				} else {
+					stats.auto.count += 1;
+					stats.auto.bytes += bytes;
+				}
 			} catch {
 				// skip unreadable entries
 			}
 		}
-		return { count, bytes };
+		stats.autoCount = stats.auto.count;
+		stats.autoBytes = stats.auto.bytes;
+		stats.manualCount = stats.manual.count;
+		stats.manualBytes = stats.manual.bytes;
+		stats.count = stats.autoCount + stats.manualCount;
+		stats.bytes = stats.autoBytes + stats.manualBytes;
+		return stats;
 	} catch {
-		return { count: 0, bytes: 0 };
+		return empty;
 	}
 }
 
@@ -724,8 +1309,10 @@ export async function getMediaCacheEntries() {
 				);
 				entries.push({
 					url: request.url,
+					kind: mediaResponseKind(response, request.url),
 					cachedAt: Number.isFinite(cachedAt) ? cachedAt : 0,
 					bytes: await responseBytes(response),
+					contentType: response.headers?.get("content-type") || "",
 				});
 			} catch {
 				// skip unreadable entries
@@ -737,37 +1324,86 @@ export async function getMediaCacheEntries() {
 	}
 }
 
-export async function deleteCachedMediaBefore(cutoffMs) {
+export async function deleteCachedMediaBefore(cutoffMs, kind = "") {
 	try {
 		const limit = Number(cutoffMs);
 		if (!Number.isFinite(limit) || limit <= 0) {
 			return 0;
 		}
+		const targetKind = normalizeMediaKind(kind);
 		const cache = await openMediaCache();
-		if (!cache) {
-			return 0;
-		}
-		const requests = await cache.keys();
 		let deleted = 0;
-		for (const request of requests) {
-			try {
-				const response = await cache.match(request);
-				const cachedAt = Number(
-					response?.headers?.get(MEDIA_CACHE_HEADER) || 0,
-				);
-				if (Number.isFinite(cachedAt) && cachedAt > 0 && cachedAt < limit) {
-					if (await cache.delete(request)) {
-						deleted += 1;
+		if (cache) {
+			const requests = await cache.keys();
+			for (const request of requests) {
+				try {
+					const response = await cache.match(request);
+					if (!response) {
+						continue;
 					}
+					if (
+						targetKind &&
+						mediaResponseKind(response, request.url) !== targetKind
+					) {
+						continue;
+					}
+					const cachedAt = Number(
+						response?.headers?.get(MEDIA_CACHE_HEADER) || 0,
+					);
+					if (
+						Number.isFinite(cachedAt) &&
+						cachedAt > 0 &&
+						cachedAt < limit
+					) {
+						if (await cache.delete(request)) {
+							deleted += 1;
+						}
+					}
+				} catch {
+					// keep deleting the rest
 				}
-			} catch {
-				// keep deleting the rest
 			}
+		}
+		// Metadata cleanup by createdAt regardless of cache availability.
+		try {
+			if (canUseIndexedDb()) {
+				await withTransaction(
+					[MEDIA_META_STORE],
+					"readwrite",
+					async (tx) => {
+						const store = tx.objectStore(MEDIA_META_STORE);
+						const records = await requestToPromise(store.getAll());
+						for (const record of Array.isArray(records) ? records : []) {
+							if (
+								targetKind &&
+								record?.kind !== targetKind
+							) {
+								continue;
+							}
+							const cachedAt = Number(record?.cachedAt || 0);
+							if (
+								Number.isFinite(cachedAt) &&
+								cachedAt > 0 &&
+								cachedAt < limit
+							) {
+								store.delete(record.url);
+							}
+						}
+						return true;
+					},
+				);
+			}
+		} catch {
+			// ignore metadata cleanup failures
 		}
 		return deleted;
 	} catch {
 		return 0;
 	}
+}
+
+export async function deleteCachedMediaByCreatedAt(cutoffMs, kind = "") {
+	return deleteCachedMediaBefore(cutoffMs, kind);
 }
 
 export function collectAttachmentUrls(messages) {

@@ -21,11 +21,7 @@ import 'theme.dart';
 enum _CacheTimeRange { all, day1, day7, day30, custom }
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({
-    super.key,
-    required this.controller,
-    this.onOpenAdmin,
-  });
+  const SettingsPage({super.key, required this.controller, this.onOpenAdmin});
 
   final AppController controller;
   final VoidCallback? onOpenAdmin;
@@ -69,7 +65,9 @@ class _SettingsPageState extends State<SettingsPage> {
   _CacheTimeRange _cacheRange = _CacheTimeRange.all;
   DateTime? _cacheCustomDate;
   bool _cacheClearMessages = true;
-  bool _cacheClearFiles = true;
+  bool _cacheClearFiles = true; // explicit manual downloads
+  bool _cacheClearAutoImages = true;
+  bool _cacheClearAutoAudio = true;
   bool _cacheClearOther = true;
   Set<String> _cacheSelectedRooms = <String>{};
   bool _cacheClearing = false;
@@ -98,7 +96,8 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     final running = results[0] as bool;
     setState(() {
-      _bgEnabled = (prefs.getBool('bilinchat.bgtaskEnabled') ?? false) || running;
+      _bgEnabled =
+          (prefs.getBool('bilinchat.bgtaskEnabled') ?? false) || running;
       _serviceRunning = running;
       _ignoringBattery = results[1] as bool;
       _manufacturer = results[2] as String;
@@ -209,7 +208,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             actions: [
               TextButton(
-                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                onPressed: busy
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
                 child: const Text('稍后再说'),
               ),
               if (releaseUrl.isNotEmpty)
@@ -222,7 +223,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Text(
                   busy
                       ? '正在打开…'
-                      : (error != null && releaseUrl.isNotEmpty ? '重试' : '前往下载'),
+                      : (error != null && releaseUrl.isNotEmpty
+                            ? '重试'
+                            : '前往下载'),
                 ),
               ),
             ],
@@ -233,8 +236,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   List<int>? _parseSemver(String version) {
-    final match =
-        RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(version.trim());
+    final match = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(version.trim());
     if (match == null) return null;
     return [
       int.parse(match.group(1)!),
@@ -258,15 +260,17 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _updateChecking = true);
     try {
       final info = await PackageInfo.fromPlatform();
-      final response = await http.get(
-        Uri.parse(
-          'https://api.github.com/repos/YYLXYTH/BilinChat/releases/latest',
-        ),
-        headers: {
-          'User-Agent': 'BilinChat/${info.version}',
-          'Accept': 'application/vnd.github+json',
-        },
-      ).timeout(const Duration(seconds: 8));
+      final response = await http
+          .get(
+            Uri.parse(
+              'https://api.github.com/repos/YYLXYTH/BilinChat/releases/latest',
+            ),
+            headers: {
+              'User-Agent': 'BilinChat/${info.version}',
+              'Accept': 'application/vnd.github+json',
+            },
+          )
+          .timeout(const Duration(seconds: 8));
       if (response.statusCode != 200) {
         throw Exception('HTTP ${response.statusCode}');
       }
@@ -416,9 +420,7 @@ class _SettingsPageState extends State<SettingsPage> {
       await widget.controller.setPushIncludePreview(next);
       if (mounted) {
         setState(() {
-          _pushInfo = next
-              ? '推送将显示消息内容'
-              : '推送将只显示“你有一条新消息”';
+          _pushInfo = next ? '推送将显示消息内容' : '推送将只显示“你有一条新消息”';
         });
       }
     } catch (e) {
@@ -431,7 +433,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _requestNotificationPermission() async {
     final granted = await FlutterLocalNotificationsPlugin()
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.requestNotificationsPermission();
     _snack(granted == true ? '通知权限已开启' : '已请求通知权限，请在系统提示或设置中允许');
   }
@@ -486,8 +489,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _refreshBattery() async {
-    final ignoring =
-        await PlatformBridge.instance.isIgnoringBatteryOptimizations();
+    final ignoring = await PlatformBridge.instance
+        .isIgnoringBatteryOptimizations();
     if (mounted) setState(() => _ignoringBattery = ignoring);
   }
 
@@ -531,10 +534,16 @@ class _SettingsPageState extends State<SettingsPage> {
     if (m.contains('xiaomi') || m.contains('redmi') || m.contains('小米')) {
       return '小米/Redmi：设置 → 应用设置 → 应用管理 → $app → 省电策略选择“无限制”，并在“自启动”中允许。也可在应用详情的“自启动管理”中开启。';
     }
-    if (m.contains('huawei') || m.contains('honor') || m.contains('华为') || m.contains('荣耀')) {
+    if (m.contains('huawei') ||
+        m.contains('honor') ||
+        m.contains('华为') ||
+        m.contains('荣耀')) {
       return '华为/荣耀：设置 → 应用和服务 → 应用启动管理 → 找到 $app，关闭“自动管理”，手动允许“自启动、关联启动、后台活动”。';
     }
-    if (m.contains('oppo') || m.contains('realme') || m.contains('oneplus') || m.contains('一加')) {
+    if (m.contains('oppo') ||
+        m.contains('realme') ||
+        m.contains('oneplus') ||
+        m.contains('一加')) {
       return 'OPPO/一加/realme：设置 → 电池 → 后台耗电管理（或应用管理 → $app → 耗电管理），允许后台运行，并在“自启动”管理中允许 $app。';
     }
     if (m.contains('vivo') || m.contains('iqoo')) {
@@ -614,8 +623,7 @@ class _SettingsPageState extends State<SettingsPage> {
       decoration: BoxDecoration(
         color: flat.bgSurface2,
         border: Border(left: BorderSide(color: flat.borderStrong, width: 3)),
-        borderRadius:
-            const BorderRadius.horizontal(right: Radius.circular(10)),
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(10)),
       ),
       child: Text(
         text,
@@ -746,24 +754,23 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _eye(bool obscure, VoidCallback onTap) => IconButton(
-        tooltip: obscure ? '显示密码' : '隐藏密码',
-        onPressed: onTap,
-        padding: EdgeInsets.zero,
-        iconSize: 18,
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-        icon: Icon(
-          obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-        ),
-      );
+    tooltip: obscure ? '显示密码' : '隐藏密码',
+    onPressed: onTap,
+    padding: EdgeInsets.zero,
+    iconSize: 18,
+    visualDensity: VisualDensity.compact,
+    constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+    icon: Icon(
+      obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+    ),
+  );
 
   // ---------------------------------------------------------------------------
   // Header
   // ---------------------------------------------------------------------------
 
   Widget _header(BuildContext context, FlatColors flat, AppController c) {
-    final showAdmin =
-        c.session?.isAdmin == true && widget.onOpenAdmin != null;
+    final showAdmin = c.session?.isAdmin == true && widget.onOpenAdmin != null;
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.start,
@@ -830,12 +837,14 @@ class _SettingsPageState extends State<SettingsPage> {
     final outerBg = mode == ThemeMode.dark ? darkBg : lightBg;
     final outerBorder = mode == ThemeMode.dark ? darkBorder : lightBorder;
     final sideBg = mode == ThemeMode.dark ? darkSide : lightSide;
-    final sideBorder =
-        mode == ThemeMode.dark ? const Color(0xff232833) : lightBorder;
+    final sideBorder = mode == ThemeMode.dark
+        ? const Color(0xff232833)
+        : lightBorder;
     final mainBg = mode == ThemeMode.light ? lightBg : darkBg;
     final barColor = mode == ThemeMode.light ? lightBar : darkBar;
-    final bubble =
-        mode == ThemeMode.light ? const Color(0xff3366f0) : const Color(0xff3d6fe8);
+    final bubble = mode == ThemeMode.light
+        ? const Color(0xff3366f0)
+        : const Color(0xff3d6fe8);
     return Container(
       height: 62,
       decoration: BoxDecoration(
@@ -959,7 +968,11 @@ class _SettingsPageState extends State<SettingsPage> {
                         color: flat.accentFill,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.check, size: 13, color: Colors.white),
+                      child: const Icon(
+                        Icons.check,
+                        size: 13,
+                        color: Colors.white,
+                      ),
                     ),
                 ],
               ),
@@ -983,12 +996,30 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _appearanceSection(FlatColors flat, AppController c) {
     final options = <Widget>[
-      _themeOption(flat, ThemeMode.system, '跟随系统', '自动匹配系统深浅色',
-          c.themeMode == ThemeMode.system, () => c.setThemeMode(ThemeMode.system)),
-      _themeOption(flat, ThemeMode.light, '浅色', '明亮、干净的浅色界面',
-          c.themeMode == ThemeMode.light, () => c.setThemeMode(ThemeMode.light)),
-      _themeOption(flat, ThemeMode.dark, '深色', '适合夜间与长时间使用',
-          c.themeMode == ThemeMode.dark, () => c.setThemeMode(ThemeMode.dark)),
+      _themeOption(
+        flat,
+        ThemeMode.system,
+        '跟随系统',
+        '自动匹配系统深浅色',
+        c.themeMode == ThemeMode.system,
+        () => c.setThemeMode(ThemeMode.system),
+      ),
+      _themeOption(
+        flat,
+        ThemeMode.light,
+        '浅色',
+        '明亮、干净的浅色界面',
+        c.themeMode == ThemeMode.light,
+        () => c.setThemeMode(ThemeMode.light),
+      ),
+      _themeOption(
+        flat,
+        ThemeMode.dark,
+        '深色',
+        '适合夜间与长时间使用',
+        c.themeMode == ThemeMode.dark,
+        () => c.setThemeMode(ThemeMode.dark),
+      ),
     ];
     return _section(
       flat,
@@ -1027,7 +1058,11 @@ class _SettingsPageState extends State<SettingsPage> {
   // 通知
   // ---------------------------------------------------------------------------
 
-  Widget _notifySection(FlatColors flat, AppController c, SessionInfo? session) {
+  Widget _notifySection(
+    FlatColors flat,
+    AppController c,
+    SessionInfo? session,
+  ) {
     final previewOn = session?.pushIncludePreview != false;
     final rows = <Widget>[
       _row(
@@ -1191,11 +1226,7 @@ class _SettingsPageState extends State<SettingsPage> {
         if (constraints.maxWidth < 460) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              avatar,
-              const SizedBox(height: 12),
-              info,
-            ],
+            children: [avatar, const SizedBox(height: 12), info],
           );
         }
         return Row(
@@ -1265,8 +1296,13 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _passwordSection(FlatColors flat) {
     final disabled = _passwordBusy;
-    Widget field(String label, String hint, TextEditingController ctrl,
-        bool obscure, VoidCallback toggle) {
+    Widget field(
+      String label,
+      String hint,
+      TextEditingController ctrl,
+      bool obscure,
+      VoidCallback toggle,
+    ) {
       return UiField(
         label: label,
         child: ConstrainedBox(
@@ -1292,7 +1328,9 @@ class _SettingsPageState extends State<SettingsPage> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final twoCols = constraints.maxWidth >= 520;
-              final w = twoCols ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
+              final w = twoCols
+                  ? (constraints.maxWidth - 12) / 2
+                  : constraints.maxWidth;
               return Wrap(
                 spacing: 12,
                 runSpacing: 12,
@@ -1374,7 +1412,11 @@ class _SettingsPageState extends State<SettingsPage> {
             collapsedBackgroundColor: Colors.transparent,
             iconColor: flat.textSecondary,
             collapsedIconColor: flat.textSecondary,
-            leading: Icon(Icons.volume_off_outlined, size: 20, color: flat.accent),
+            leading: Icon(
+              Icons.volume_off_outlined,
+              size: 20,
+              color: flat.accent,
+            ),
             title: Text(
               '已加入会话静音设置',
               style: TextStyle(
@@ -1521,7 +1563,8 @@ class _SettingsPageState extends State<SettingsPage> {
   void _toggleAllCacheRooms() {
     if (_cacheClearing) return;
     final all = _cachedRooms.map((r) => r.roomKey).toSet();
-    final allSelected = all.isNotEmpty && all.every(_cacheSelectedRooms.contains);
+    final allSelected =
+        all.isNotEmpty && all.every(_cacheSelectedRooms.contains);
     setState(() {
       _cacheSelectedRooms = allSelected ? <String>{} : <String>{...all};
       _cacheInfo = '';
@@ -1533,8 +1576,10 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_cacheClearing) return;
     final messages = _cacheClearMessages;
     final files = _cacheClearFiles;
+    final autoImages = _cacheClearAutoImages;
+    final autoAudio = _cacheClearAutoAudio;
     final other = _cacheClearOther;
-    if (!messages && !files && !other) {
+    if (!messages && !files && !autoImages && !autoAudio && !other) {
       setState(() {
         _cacheInfo = '';
         _cacheError = '请至少选择一项要清理的内容';
@@ -1567,12 +1612,10 @@ class _SettingsPageState extends State<SettingsPage> {
         _cachedRooms.isEmpty
             ? '聊天记录（$rangeText）'
             : '聊天记录：${selectedRooms.length}/${_cachedRooms.length} 个会话（$rangeText）',
-      if (files)
-        '文件与媒体缓存（${allTime ? '当前账号全部' : '当前账号 $rangeText'}）',
-      if (other)
-        allTime
-            ? '其他缓存：同步游标与启动快照'
-            : '其他缓存：同步游标与启动快照（仅清理早于所选时间的同步进度）',
+      if (autoImages) '自动缓存图片（${allTime ? '当前账号全部' : '当前账号 $rangeText'}）',
+      if (autoAudio) '自动缓存音频（${allTime ? '当前账号全部' : '当前账号 $rangeText'}）',
+      if (files) '手动下载文件（${allTime ? '当前账号全部' : '当前账号 $rangeText'}）',
+      if (other) allTime ? '其他缓存：同步游标与启动快照' : '其他缓存：同步游标与启动快照（仅清理早于所选时间的同步进度）',
     ];
     final flat = FlatColors.of(context);
     final confirmed = await showDialog<bool>(
@@ -1624,10 +1667,10 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             const SizedBox(height: 4),
             Text(
-              '文件缓存按账号隔离，切换账号不会删除；仅清理当前账号的缓存。',
+              '缓存按账号隔离，仅清理当前账号：自动缓存的图片/音频在退出登录时清理，手动下载的文件保留到手动清理。',
               style: TextStyle(
                 color: flat.textMuted,
-                fontSize: 12.5,
+                fontSize: 12.6,
                 height: 1.5,
               ),
             ),
@@ -1668,16 +1711,19 @@ class _SettingsPageState extends State<SettingsPage> {
       final removed = await widget.controller.clearLocalCache(
         messages: messages,
         files: files,
+        autoImages: autoImages,
+        autoAudio: autoAudio,
         otherCache: other,
         beforeIso: allTime ? null : cutoff!.toUtc().toIso8601String(),
         roomKeys: messages && _cachedRooms.isNotEmpty ? selectedRooms : null,
         allTime: allTime,
       );
+      if (autoImages || autoAudio) {
+        PaintingBinding.instance.imageCache.clear();
+      }
       await _loadCacheOverview();
       if (!mounted) return;
-      final info = removed > 0
-          ? '已清除 $removed 项本地缓存'
-          : '所选范围内没有可清除的本地缓存';
+      final info = removed > 0 ? '已清除 $removed 项本地缓存' : '所选范围内没有可清除的本地缓存';
       setState(() {
         _cacheClearing = false;
         _cacheInfo = info;
@@ -1721,8 +1767,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }) {
     final selected = _cacheSelectedRooms.contains(info.roomKey);
     final latestRaw = info.latestCreatedAt;
-    final latest =
-        latestRaw == null ? null : DateTime.tryParse(latestRaw)?.toLocal();
+    final latest = latestRaw == null
+        ? null
+        : DateTime.tryParse(latestRaw)?.toLocal();
     final subtitle = StringBuffer('${info.messageCount} 条消息');
     if (latest != null) subtitle.write(' · 最近 ${_formatDateTime(latest)}');
     void toggle() {
@@ -1807,14 +1854,18 @@ class _SettingsPageState extends State<SettingsPage> {
     final stats = _cacheStats;
     final cutoff = _cacheCutoff();
     final rangeText = cutoff == null ? '全部时间' : '早于 ${_formatDate(cutoff)}';
-    final allSelected = _cachedRooms.isNotEmpty &&
+    final allSelected =
+        _cachedRooms.isNotEmpty &&
         _cachedRooms.every((r) => _cacheSelectedRooms.contains(r.roomKey));
     final selectedCount = _cachedRooms
         .where((r) => _cacheSelectedRooms.contains(r.roomKey))
         .length;
     final statsDesc = _cacheStatsLoading
         ? '正在统计本地缓存…'
-        : '聊天记录 ${stats.messageCount} 条（${stats.roomCount} 个会话） · 当前账号临时文件 ${stats.fileCount} 个（${_formatBytes(stats.fileBytes)}）';
+        : '聊天记录 ${stats.messageCount} 条（${stats.roomCount} 个会话） · '
+              '自动图片 ${stats.autoImageCount} 个（${_formatBytes(stats.autoImageBytes)}） · '
+              '自动音频 ${stats.autoAudioCount} 个（${_formatBytes(stats.autoAudioBytes)}） · '
+              '手动下载 ${stats.fileCount} 个（${_formatBytes(stats.fileBytes)}）';
 
     Widget contentCheck({
       required String title,
@@ -1834,10 +1885,10 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: _cacheClearing
                 ? null
                 : (v) => setState(() {
-                      onChanged(v ?? false);
-                      _cacheInfo = '';
-                      _cacheError = '';
-                    }),
+                    onChanged(v ?? false);
+                    _cacheInfo = '';
+                    _cacheError = '';
+                  }),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
@@ -1900,8 +1951,11 @@ class _SettingsPageState extends State<SettingsPage> {
                           if (v == _CacheTimeRange.custom &&
                               _cacheCustomDate == null) {
                             final now = DateTime.now();
-                            _cacheCustomDate =
-                                DateTime(now.year, now.month, now.day);
+                            _cacheCustomDate = DateTime(
+                              now.year,
+                              now.month,
+                              now.day,
+                            );
                           }
                           _cacheInfo = '';
                           _cacheError = '';
@@ -1954,9 +2008,23 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => _cacheClearMessages = v,
         ),
         contentCheck(
-          title: '文件与媒体缓存',
+          title: '自动缓存图片',
           desc:
-              '当前账号下载到临时目录的附件文件（${stats.fileCount} 个，${_formatBytes(stats.fileBytes)}）。',
+              '头像与聊天图片自动缓存在本机（${stats.autoImageCount} 个，${_formatBytes(stats.autoImageBytes)}）。',
+          value: _cacheClearAutoImages,
+          onChanged: (v) => _cacheClearAutoImages = v,
+        ),
+        contentCheck(
+          title: '自动缓存音频',
+          desc:
+              '音频附件自动缓存在本机（${stats.autoAudioCount} 个，${_formatBytes(stats.autoAudioBytes)}）。',
+          value: _cacheClearAutoAudio,
+          onChanged: (v) => _cacheClearAutoAudio = v,
+        ),
+        contentCheck(
+          title: '手动下载文件',
+          desc:
+              '通过“另存为”显式下载并缓存的文件（${stats.fileCount} 个，${_formatBytes(stats.fileBytes)}）。',
           value: _cacheClearFiles,
           onChanged: (v) => _cacheClearFiles = v,
         ),
@@ -2039,12 +2107,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Column(
                 children: [
                   for (var i = 0; i < _cachedRooms.length; i++)
-                    _cacheRoomRow(
-                      flat,
-                      c,
-                      _cachedRooms[i],
-                      first: i == 0,
-                    ),
+                    _cacheRoomRow(flat, c, _cachedRooms[i], first: i == 0),
                 ],
               ),
             ),
@@ -2062,9 +2125,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                cutoff == null
-                    ? '将清理所选分类在本机的全部缓存。'
-                    : '将清理 $rangeText 的所选缓存。',
+                cutoff == null ? '将清理所选分类在本机的全部缓存。' : '将清理 $rangeText 的所选缓存。',
                 style: TextStyle(
                   color: flat.textMuted,
                   fontSize: 12,
@@ -2186,10 +2247,7 @@ class _SettingsPageState extends State<SettingsPage> {
         Column(children: rows),
         if (_isDesktop) ...[
           const SizedBox(height: 12),
-          _note(
-            flat,
-            '应用启动后系统托盘图标常驻；关闭窗口默认最小化到托盘并继续接收消息，仅在托盘菜单选择“退出”才会完全退出。',
-          ),
+          _note(flat, '应用启动后系统托盘图标常驻；关闭窗口默认最小化到托盘并继续接收消息，仅在托盘菜单选择“退出”才会完全退出。'),
         ],
       ],
     );
@@ -2211,9 +2269,7 @@ class _SettingsPageState extends State<SettingsPage> {
               flat,
               first: true,
               title: '后台常驻连接',
-              desc: _serviceRunning
-                  ? '服务运行状态：正在运行'
-                  : '服务运行状态：未运行',
+              desc: _serviceRunning ? '服务运行状态：正在运行' : '服务运行状态：未运行',
               trailing: UiSwitch(
                 value: _bgEnabled,
                 semanticLabel: '后台常驻连接',
@@ -2358,8 +2414,7 @@ class _SettingsPageState extends State<SettingsPage> {
     AppController c,
     SessionInfo? session,
   ) {
-    final showAdmin =
-        session?.isAdmin == true && widget.onOpenAdmin != null;
+    final showAdmin = session?.isAdmin == true && widget.onOpenAdmin != null;
     return _section(
       flat,
       title: '账号与会话',
@@ -2372,16 +2427,20 @@ class _SettingsPageState extends State<SettingsPage> {
               behavior: HitTestBehavior.opaque,
               onTap: widget.onOpenAdmin,
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 2,
+                ),
                 decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: flat.borderSubtle),
-                  ),
+                  border: Border(bottom: BorderSide(color: flat.borderSubtle)),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.admin_panel_settings_outlined,
-                        size: 20, color: flat.accent),
+                    Icon(
+                      Icons.admin_panel_settings_outlined,
+                      size: 20,
+                      color: flat.accent,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -2444,8 +2503,8 @@ class _SettingsPageState extends State<SettingsPage> {
             final avatarUrl = avatarRaw.isEmpty
                 ? ''
                 : (avatarRaw.startsWith('http')
-                    ? avatarRaw
-                    : c.api.absoluteUrl(avatarRaw));
+                      ? avatarRaw
+                      : c.api.absoluteUrl(avatarRaw));
             final memberRooms = c.rooms.where((r) => r.isMember).toList();
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 28, 16, 64),

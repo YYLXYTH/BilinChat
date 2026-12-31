@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/models.dart';
 import '../../state/app_controller.dart';
+import '../cached_image.dart';
 import 'attachment_actions.dart';
 
 /// One image entry shown by [ImageViewer].
@@ -147,7 +148,7 @@ class _ImageViewerState extends State<ImageViewer> {
       _errors.add(i);
       return;
     }
-    final stream = NetworkImage(
+    final stream = cachedImageProvider(
       url,
       headers: attachmentAuthHeaders(widget.controller),
     ).resolve(ImageConfiguration.empty);
@@ -836,7 +837,7 @@ class _ImageViewerState extends State<ImageViewer> {
               width: natural.width,
               height: natural.height,
               child: Image(
-                image: NetworkImage(
+                image: cachedImageProvider(
                   url,
                   headers: attachmentAuthHeaders(widget.controller),
                 ),

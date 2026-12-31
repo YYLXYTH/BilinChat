@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'cached_image.dart';
 import 'theme.dart';
 
 /// Whether the current platform uses compact desktop pointer metrics.
@@ -136,8 +137,8 @@ class _UiPressableState extends State<UiPressable> {
   @override
   Widget build(BuildContext context) {
     final c = FlatColors.of(context);
-    final active = widget.enabled &&
-        (widget.onTap != null || widget.onLongPress != null);
+    final active =
+        widget.enabled && (widget.onTap != null || widget.onLongPress != null);
     final isDesktop = uiIsDesktopPlatform();
     final extent = math.max(
       isDesktop ? widget.desktopMinExtent : widget.mobileMinExtent,
@@ -147,17 +148,16 @@ class _UiPressableState extends State<UiPressable> {
     final Color bg = !active
         ? Colors.transparent
         : _focused
-            ? (widget.focusColor ?? c.accent.withValues(alpha: 0.12))
-            : _hovered
-                ? (widget.hoverColor ?? c.bgHover)
-                : (widget.backgroundColor ?? Colors.transparent);
+        ? (widget.focusColor ?? c.accent.withValues(alpha: 0.12))
+        : _hovered
+        ? (widget.hoverColor ?? c.bgHover)
+        : (widget.backgroundColor ?? Colors.transparent);
 
     Widget result = FocusableActionDetector(
       enabled: active,
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
-      mouseCursor:
-          active ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      mouseCursor: active ? SystemMouseCursors.click : SystemMouseCursors.basic,
       shortcuts: uiActivateShortcuts,
       actions: uiActivateActions(active ? widget.onTap : null),
       onShowFocusHighlight: (value) => setState(() => _focused = value),
@@ -293,24 +293,23 @@ class UiAvatar extends StatelessWidget {
     Key? key,
     double size = 40,
     double radius = 11,
-  }) =>
-      UiAvatar(
-        key: key,
-        fallback: fallback,
-        src: src,
-        width: size,
-        height: size,
-        borderRadius: radius,
-        fontSize: size <= 32
-            ? 12
-            : size >= 76
-                ? 25
-                : size >= 58
-                    ? 18
-                    : size >= 44
-                        ? 15
-                        : 14,
-      );
+  }) => UiAvatar(
+    key: key,
+    fallback: fallback,
+    src: src,
+    width: size,
+    height: size,
+    borderRadius: radius,
+    fontSize: size <= 32
+        ? 12
+        : size >= 76
+        ? 25
+        : size >= 58
+        ? 18
+        : size >= 44
+        ? 15
+        : 14,
+  );
 
   final String fallback;
   final String src;
@@ -356,12 +355,11 @@ class UiAvatar extends StatelessWidget {
       ),
     );
     final url = src.trim();
-    // Load the full-resolution image without a tiny memCacheWidth: on desktop
-    // DPR scaling this keeps avatars crisp and avoids the disk-cache failures
-    // seen with cached_network_image on Windows/Linux.
+    // Load the full-resolution image through the persistent auto image cache.
+    // Natural fallbacks still apply while loading or when decoding fails.
     final inner = url.isNotEmpty
-        ? Image.network(
-            url,
+        ? Image(
+            image: cachedImageProvider(url),
             width: width,
             height: height,
             fit: BoxFit.cover,
@@ -461,9 +459,7 @@ class _UiButtonState extends State<UiButton> {
     final baseHeight = isDesktop ? (isSmall ? 32.0 : 36.0) : 48.0;
     final height = widget.height == null
         ? baseHeight
-        : (isDesktop
-              ? widget.height!
-              : math.max(widget.height!, minTouch));
+        : (isDesktop ? widget.height! : math.max(widget.height!, minTouch));
     final side = isIcon ? height : null;
     final radius = widget.borderRadius ?? (isDesktop ? 8.0 : 20.0);
     final textSize = widget.fontSize ?? (isSmall ? 13.0 : 14.0);
@@ -477,7 +473,9 @@ class _UiButtonState extends State<UiButton> {
 
     final overrides = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size(0, height)),
-      fixedSize: side == null ? null : WidgetStatePropertyAll(Size.square(side)),
+      fixedSize: side == null
+          ? null
+          : WidgetStatePropertyAll(Size.square(side)),
       padding: WidgetStatePropertyAll(
         isIcon
             ? EdgeInsets.zero
@@ -749,8 +747,9 @@ class UiErrorText extends StatelessWidget {
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment:
-            centered ? MainAxisAlignment.center : MainAxisAlignment.start,
+        mainAxisAlignment: centered
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.start,
         children: [
           if (!centered) ...[
             Container(
@@ -937,11 +936,7 @@ String formatBytes(int? size) {
   return '${(mb / 1024).toStringAsFixed(2)} GB';
 }
 
-String formatAttachmentMeta(
-  String? type,
-  String? name,
-  dynamic size,
-) {
+String formatAttachmentMeta(String? type, String? name, dynamic size) {
   final t = (type ?? '').toString();
   final n = (name ?? '').toString();
   String typeLabel = '';
@@ -978,12 +973,12 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => UiAvatar(
-        fallback: name,
-        src: avatarUrl,
-        width: size,
-        height: size,
-        borderRadius: size * 0.27,
-      );
+    fallback: name,
+    src: avatarUrl,
+    width: size,
+    height: size,
+    borderRadius: size * 0.27,
+  );
 }
 
 class EmptyState extends StatelessWidget {
@@ -1019,19 +1014,27 @@ class EmptyState extends StatelessWidget {
               child: Icon(icon, size: 38, color: c.accent),
             ),
             const SizedBox(height: 12),
-            Text(title,
-                style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700)),
+            Text(
+              title,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             if (subtitle.isNotEmpty) ...[
               const SizedBox(height: 6),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 340),
-                child: Text(subtitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: c.textMuted, fontSize: 13.5, height: 1.65)),
+                child: Text(
+                  subtitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: c.textMuted,
+                    fontSize: 13.5,
+                    height: 1.65,
+                  ),
+                ),
               ),
             ],
             if (action != null) ...[const SizedBox(height: 14), action!],
@@ -1138,8 +1141,9 @@ Future<bool> showUiConfirmDialog(
           const SizedBox(width: 8),
           UiButton(
             label: confirmLabel,
-            variant:
-                danger ? UiButtonVariant.destructive : UiButtonVariant.primary,
+            variant: danger
+                ? UiButtonVariant.destructive
+                : UiButtonVariant.primary,
             onPressed: () => Navigator.of(ctx).pop(true),
           ),
         ],
@@ -1156,12 +1160,11 @@ Future<bool> showUiDangerConfirm(
   required String message,
   String confirmLabel = '删除',
   String cancelLabel = '取消',
-}) =>
-    showUiConfirmDialog(
-      context,
-      title: title,
-      message: message,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
-      danger: true,
-    );
+}) => showUiConfirmDialog(
+  context,
+  title: title,
+  message: message,
+  confirmLabel: confirmLabel,
+  cancelLabel: cancelLabel,
+  danger: true,
+);

@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../state/app_controller.dart';
+import '../cached_image.dart';
 import '../common_widgets.dart';
 import '../theme.dart';
 import 'attachment_actions.dart';
@@ -1666,6 +1667,9 @@ class _MessageRowViewState extends State<_MessageRowView> {
     final failed = _m.status == MessageSendStatus.failed;
     final pending = _m.status == MessageSendStatus.sending;
     final att = _m.attachment;
+    if (att != null && !widget.renderAsImage) {
+      prefetchAudioAttachment(widget.controller, att);
+    }
     final quote = _m.quote;
     final hasText = _m.content.isNotEmpty;
     final isMedia = widget.renderAsImage;
@@ -1981,9 +1985,8 @@ class _MessageRowViewState extends State<_MessageRowView> {
       image = SizedBox(
         width: dw,
         height: dh,
-        child: Image.network(
-          url,
-          headers: headers,
+        child: Image(
+          image: cachedImageProvider(url, headers: headers),
           fit: BoxFit.cover,
           filterQuality: FilterQuality.medium,
           loadingBuilder: loading,
@@ -1998,9 +2001,8 @@ class _MessageRowViewState extends State<_MessageRowView> {
           minWidth: 120,
           minHeight: 120,
         ),
-        child: Image.network(
-          url,
-          headers: headers,
+        child: Image(
+          image: cachedImageProvider(url, headers: headers),
           fit: BoxFit.cover,
           filterQuality: FilterQuality.medium,
           loadingBuilder: loading,

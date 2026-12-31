@@ -97,6 +97,9 @@ let prevLastKey = '';
 let readTimer = null;
 let highlightTimer = null;
 let contextMenuTrigger = null;
+let audioObserver = null;
+const audioPrefetchedUrls = new Set();
+const observedAudioNodes = new WeakSet();
 
 // Announce only the latest message to assistive tech; the message history
 // itself must not be a live region (it would re-announce on every prepend).
@@ -189,6 +192,20 @@ function isImageType(attachment) {
 
 function isImageAttachment(attachment) {
   return Boolean(attachment?.url && isImageType(attachment));
+}
+
+function isAudioType(attachment) {
+  return String(attachment?.type || '')
+    .toLowerCase()
+    .startsWith('audio/');
+}
+
+function audioPrefetchUrl(message) {
+  const attachment = message?.attachment;
+  if (!attachment?.url || !isAudioType(attachment)) {
+    return '';
+  }
+  return attachment.url;
 }
 
 function hasBrokenImage(message) {
@@ -539,7 +556,7 @@ async function saveMessageAttachment(message) {
     return;
   }
   const ok = await downloadFile(attachment.url, attachment.name || '附件');
-  emit('toast', ok ? `已开始下载：${attachment.name || '附件'}` : '已在新窗口打开下载链接');
+  emit('toast', ok ? `已开始下载：${attachment.name || '附件'}` : '下载失败，请稍后重试');
 }
 
 function forwardMessage(message) {
@@ -665,10 +682,83 @@ function handleImageClick(event, message) {
   emit('open-image', message);
 }
 
-function handleFileClick(event, message) {
+async function handleFileClick(event, message) {
   if (selectionMode.value) {
     event.preventDefault();
     toggleSelect(message);
+    return;
+  }
+  event.preventDefault();
+  const attachment = message?.attachment;
+  if (!attachment?.url) {
+    return;
+  }
+  const ok = await downloadFile(attachment.url, attachment.name || '附件');
+  emit('toast', ok ? `已开始下载：${attachment.name || '附件'}` : '下载失败，请稍后重试');
+}
+
+function prefetchAudio(url) {
+  if (!url || audioPrefetchedUrls.has(url)) {
+    return;
+  }
+  audioPrefetchedUrls.add(url);
+  try {
+    fetch(url, { credentials: 'include' })
+      .then((response) => {
+        if (!response?.ok) {
+          return null;
+        }
+        return response.arrayBuffer().catch(() => null);
+      })
+      .catch(() => {
+        // Best-effort background prefetch; failures are ignored.
+      });
+  } catch {
+    // Ignore environments where fetch is unavailable.
+  }
+}
+
+function initAudioObserver() {
+  if (audioObserver || typeof IntersectionObserver === 'undefined') {
+    return;
+  }
+  audioObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) {
+          continue;
+        }
+        const url = entry.target?.dataset?.audioPrefetchUrl || '';
+        audioObserver?.unobserve(entry.target);
+        if (url) {
+          prefetchAudio(url);
+        }
+      }
+    },
+    {
+      root: scrollerEl.value || null,
+      rootMargin: '120px 0px',
+      threshold: 0.01
+    }
+  );
+}
+
+function observeAudioRows() {
+  initAudioObserver();
+  if (!audioObserver) {
+    return;
+  }
+  const root = scrollerEl.value;
+  if (!root) {
+    return;
+  }
+  const nodes = root.querySelectorAll('[data-audio-prefetch-url]');
+  for (const node of nodes) {
+    if (observedAudioNodes.has(node)) {
+      continue;
+    }
+    observedAudioNodes.add(node);
+    audioObserver.observe(node);
   }
 }
 
@@ -934,6 +1024,14 @@ watch(
 );
 
 watch(
+  rows,
+  () => {
+    observeAudioRows();
+  },
+  { flush: 'post' }
+);
+
+watch(
   [firstServerId, lastKey, () => props.roomKey, () => props.loadingOlder, () => props.loading],
   async ([firstId, last], [oldFirstId, , oldRoomKey]) => {
     const roomChanged = props.roomKey !== oldRoomKey;
@@ -997,6 +1095,8 @@ onMounted(() => {
   window.addEventListener('scroll', handleWindowScroll, true);
   prevFirstServerId = firstServerId.value;
   prevLastKey = lastKey.value;
+  initAudioObserver();
+  observeAudioRows();
   emit('at-bottom', true);
   if (props.highlightMessageId > 0) {
     nextTick(() => scrollToMessageId(props.highlightMessageId));
@@ -1009,6 +1109,10 @@ onBeforeUnmount(() => {
   clearReadTimer();
   if (highlightTimer) {
     clearTimeout(highlightTimer);
+  }
+  if (audioObserver) {
+    audioObserver.disconnect();
+    audioObserver = null;
   }
   document.removeEventListener('visibilitychange', handleVisibilityChange);
   window.removeEventListener('focus', handleWindowFocus);
@@ -1229,9 +1333,10 @@ onBeforeUnmount(() => {
                     <a
                       v-else
                       class="msg-file"
-                      :href="`${row.message.attachment.url}${row.message.attachment.url.includes('?') ? '&' : '?'}download=1`"
-                      download
+                      :href="row.message.attachment.url"
+                      :download="row.message.attachment.name || '附件'"
                       rel="noopener"
+                      :data-audio-prefetch-url="audioPrefetchUrl(row.message) || undefined"
                       :title="`${row.message.attachment.name || '附件'}（点击下载）`"
                       @click="handleFileClick($event, row.message)"
                     >
